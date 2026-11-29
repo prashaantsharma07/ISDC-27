@@ -24,11 +24,11 @@ Ground-station software for <b>Garud</b>, our drone for the <b>International Spa
 A stock ground station was built to fly missions, not to run a 15-minute competition round with two FPV cameras,
 a payload drop, a cleaning pass and an object hunt. So we rebuilt the ground station around our pilot and our mission:
 
-- 🛩️ **One screen instead of three.** Map, attitude, telemetry **and both FPV feeds** in one window. No second monitor to glance at.
-- 🎯 **Every flight control in the same spot, every flight.** Takeoff / Land / RTL / Pause sit in one centred row above the status bar.
-- 🤖 **AI spotting on the camera.** YOLO marks objects on the live video at **~18.6 fps on a laptop CPU**, no GPU needed.
-- 🛡️ **Zero risk to the flight logic.** We changed only the interface. MAVLink, flight modes, parameters and safety checks are QGroundControl's own.
-- 🎨 **Built to be read at a glance.** A black, purple and snow-white look with the safety colours (green / yellow / red) untouched.
+- **One screen instead of three.** Map, attitude, telemetry **and both FPV feeds** in one window. No second monitor to glance at.
+- **Every flight control in the same spot, every flight.** Takeoff / Land / RTL / Pause sit in one centred row above the status bar.
+- **AI spotting on the camera.** YOLO marks objects on the live video at **~18.6 fps on a laptop CPU**, no GPU needed.
+- **Zero risk to the flight logic.** We changed only the interface. MAVLink, flight modes, parameters and safety checks are QGroundControl's own.
+- **Built to be read at a glance.** A black, purple and snow-white look with the safety colours (green / yellow / red) untouched.
 
 ---
 
@@ -185,5 +185,3 @@ vision/setup.sh                 # Vision (YOLO)
 - [Ultralytics YOLO](https://github.com/ultralytics/ultralytics) (AGPL-3.0) and [OpenCV](https://opencv.org) (Apache-2.0), used by Vision
 
 Our changes are released under GPL-3.0; see [`LICENSE`](LICENSE).
-
-<p align="center"><b>Built with ❤️ by TeamMARS, TIET, for ISDC 2026.</b></p>
