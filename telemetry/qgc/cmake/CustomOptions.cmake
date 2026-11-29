@@ -14,9 +14,9 @@ set(QGC_CUSTOM_DIR "custom" CACHE STRING "Custom build overlay directory, relati
 # Application Metadata
 # ============================================================================
 
-set(QGC_APP_NAME "TeamMARS-Telemetry" CACHE STRING "Application name")  # TeamMARS: was QGroundControl (no spaces: used as the CMake target name)
+set(QGC_APP_NAME "Telemetry" CACHE STRING "Application name")  # TeamMARS: was QGroundControl (no spaces: used as the CMake target name)
 string(TIMESTAMP _copyright_year "%Y")
-set(QGC_APP_COPYRIGHT "TeamMARS-Telemetry, based on QGroundControl. Copyright (c) ${_copyright_year} QGroundControl." CACHE STRING "Copyright notice")
+set(QGC_APP_COPYRIGHT "Telemetry by TeamMARS, based on QGroundControl. Copyright (c) ${_copyright_year} QGroundControl." CACHE STRING "Copyright notice")
 set(QGC_APP_DESCRIPTION "TeamMARS ground control and telemetry (based on QGroundControl)" CACHE STRING "Application description")
 set(QGC_ORG_NAME "TeamMARS" CACHE STRING "Organization name")
 set(QGC_ORG_DOMAIN "qgroundcontrol.com" CACHE STRING "Organization domain")

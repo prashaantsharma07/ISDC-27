@@ -262,7 +262,7 @@ Item {
                 id:                 titleLabel
                 anchors.centerIn:   parent
                 text:               qsTr("CAM %1").arg(panel.slot) + (panel.playing ? "  ●" : "")
-                color:              panel.playing ? "#9CE3C3" : "white"
+                color:              panel.playing ? "#C79BFF" : "white"
                 font.pointSize:     ScreenTools.smallFontPointSize
             }
         }

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-TeamMARS Vision — optional AI overlay for the drone camera, shown in TeamMARS-Telemetry's camera panel.
+Vision (YOLO) — optional AI overlay for the drone camera, shown in Telemetry's camera panel. By TeamMARS.
 
 Reads any camera stream (RTSP / UDP / HTTP / USB / file), runs YOLO object detection or a light
 OpenCV filter, and serves the annotated picture as MJPEG on http://127.0.0.1:8090/stream.mjpg —
@@ -27,9 +27,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import cv2
 import numpy as np
 
-BOTTLE = (78, 106, 0)  # BGR of #006A4E
-VERMILION = (52, 66, 227)  # BGR of #E34234
-BONE = (201, 218, 227)
+BLACK = (15, 10, 10)  # BGR of #0A0A0F
+PURPLE = (247, 46, 157)  # BGR of #9D2EF7
+SNOW = (250, 250, 255)  # BGR of #FFFAFA (snow white)
 
 
 # ------------------------------------------------------------------ capture (always the newest frame)
@@ -57,10 +57,10 @@ class LatestFrameReader:
 
     def _test_frame(self, t: float):
         img = np.zeros((480, 640, 3), np.uint8)
-        img[:] = (40, 60, 30)
+        img[:] = (30, 10, 20)  # near-black purple
         x = int(320 + 220 * np.sin(t))
-        cv2.circle(img, (x, 240), 60, BONE, -1)
-        cv2.putText(img, "TeamMARS test pattern", (150, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.9, BONE, 2)
+        cv2.circle(img, (x, 240), 60, SNOW, -1)
+        cv2.putText(img, "Vision test pattern", (180, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.9, SNOW, 2)
         return img
 
     def _run(self):
@@ -108,10 +108,10 @@ class YoloProcessor:
             name = names[int(box.cls[0])]
             counts[name] = counts.get(name, 0) + 1
             label = f"{name} {float(box.conf[0]):.2f}"
-            cv2.rectangle(frame, (x1, y1), (x2, y2), VERMILION, 2)
+            cv2.rectangle(frame, (x1, y1), (x2, y2), PURPLE, 2)
             (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
-            cv2.rectangle(frame, (x1, y1 - th - 6), (x1 + tw + 6, y1), VERMILION, -1)
-            cv2.putText(frame, label, (x1 + 3, y1 - 4), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
+            cv2.rectangle(frame, (x1, y1 - th - 6), (x1 + tw + 6, y1), PURPLE, -1)
+            cv2.putText(frame, label, (x1 + 3, y1 - 4), cv2.FONT_HERSHEY_SIMPLEX, 0.5, SNOW, 1)
         return frame, ", ".join(f"{v} {k}" for k, v in sorted(counts.items())) or "no objects"
 
 
@@ -129,7 +129,7 @@ class MotionProcessor:
             if cv2.contourArea(c) < min_area:
                 continue
             x, y, w, h = cv2.boundingRect(c)
-            cv2.rectangle(frame, (x, y), (x + w, y + h), VERMILION, 2)
+            cv2.rectangle(frame, (x, y), (x + w, y + h), PURPLE, 2)
             n += 1
         return frame, f"{n} moving"
 
@@ -137,7 +137,7 @@ class MotionProcessor:
 def edges(frame):
     e = cv2.Canny(cv2.GaussianBlur(frame, (5, 5), 0), 60, 140)
     out = frame // 3
-    out[e > 0] = BONE
+    out[e > 0] = SNOW
     return out, "edges"
 
 
@@ -196,7 +196,7 @@ def main():
 
     server = ThreadingHTTPServer((a.host, a.port), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    print(f"TeamMARS Vision: {a.mode} on {a.source} -> http://{a.host}:{a.port}/stream.mjpg")
+    print(f"Vision (YOLO): {a.mode} on {a.source} -> http://{a.host}:{a.port}/stream.mjpg")
 
     period = 1.0 / a.fps
     fps_avg, last = 0.0, time.time()
@@ -218,9 +218,9 @@ def main():
         now = time.time()
         fps_avg = 0.9 * fps_avg + 0.1 * (1.0 / max(now - last, 1e-3))
         last = now
-        hud = f"TeamMARS {a.mode.upper()}  {fps_avg:4.1f} fps  {infer_ms:4.0f} ms  {info}"
-        cv2.rectangle(frame, (0, 0), (frame.shape[1], 26), BOTTLE, -1)
-        cv2.putText(frame, hud, (8, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.5, BONE, 1, cv2.LINE_AA)
+        hud = f"VISION {a.mode.upper()}  {fps_avg:4.1f} fps  {infer_ms:4.0f} ms  {info}"
+        cv2.rectangle(frame, (0, 0), (frame.shape[1], 26), BLACK, -1)
+        cv2.putText(frame, hud, (8, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.5, SNOW, 1, cv2.LINE_AA)
         ok, jpg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 75])
         if ok:
             with Stream.cond:

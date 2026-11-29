@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Vision (YOLO)
+Comment=TeamMARS AI detection on the drone camera, shown in Telemetry camera panel 2
+Exec=@HOME@/TeamMARS-vision/run_vision.sh
+Path=@HOME@/TeamMARS-vision
+Icon=@HOME@/TeamMARS-vision/vision_icon.png
+Terminal=true
+Categories=Science;Engineering;

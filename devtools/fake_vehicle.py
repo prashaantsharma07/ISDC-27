@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Dev/test only: a pretend ArduCopter that streams MAVLink to a ground station on this PC.
 
-Lets us check TeamMARS-Telemetry's connected-state screens without a real drone.
+Lets us check Telemetry's connected-state screens without a real drone.
 Sends heartbeat, status, attitude, GPS, position, HUD and battery; serves a real parameter
 file on request; answers mission and version requests. Never talks to real hardware.
 

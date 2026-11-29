@@ -1,6 +1,6 @@
 # Dev tools
 
-`fake_vehicle.py` — a pretend ArduCopter for testing TeamMARS-Telemetry **without a drone**.
+`fake_vehicle.py` — a pretend ArduCopter for testing Telemetry **without a drone**.
 It streams heartbeat, attitude, GPS, battery and serves a real parameter file over UDP to 127.0.0.1:14550.
 
 ```bash

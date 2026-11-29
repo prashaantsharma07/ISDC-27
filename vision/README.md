@@ -1,6 +1,6 @@
-# TeamMARS Vision — AI on the drone camera
+# Vision (YOLO) — AI on the drone camera
 
-Optional helper for **TeamMARS-Telemetry**. It reads the drone camera, runs **YOLO object detection**
+Optional helper for **Telemetry**. It reads the drone camera, runs **YOLO object detection**
 (or a light **OpenCV** filter) and streams the annotated picture to **camera panel 2**.
 
 | Mode | What it shows | Cost |
@@ -17,10 +17,10 @@ telemetry, the map or the controls. If it stops, panel 2 just shows "Connecting�
 
 ```bash
 ./setup.sh            # once (~1.6 GB: CPU PyTorch + Ultralytics + OpenCV)
-./run_vision.sh       # YOLO on Camera 1's URL from TeamMARS-Telemetry
+./run_vision.sh       # YOLO on Camera 1's URL from Telemetry
 ```
 
-Then in TeamMARS-Telemetry press **Cameras**; panel 2 already points at `http://127.0.0.1:8090/stream.mjpg`.
+Then in Telemetry press **Cameras**; panel 2 already points at `http://127.0.0.1:8090/stream.mjpg`.
 
 Notes
 - **USB capture adapters** (FPV receiver / HDMI grabber): use the device number, e.g. `./run_vision.sh --source 2` for

@@ -1,35 +1,34 @@
-TeamMARS apps v2.2 — Linux (x86_64)
+TeamMARS apps v3.0 — Linux (x86_64)
 ===================================
 
-  TeamMARS-Telemetry_2.2_x86_64.AppImage     ground control + telemetry + camera panels (based on QGroundControl 5.1.5)
-  TeamMARS-PID-tuner_5.1.1_x86_64.AppImage   ArduPilot setup + PID tuning (based on ArduPilot Methodic Configurator)
+  Telemetry_3.0_x86_64.AppImage     ground control + telemetry + camera panels (based on QGroundControl 5.1.5)
 
 Needs: Ubuntu 24.04 or newer (or another recent 64-bit Linux).
 
-1. Copy the .AppImage files anywhere (e.g. your home folder).
-2. Right-click each -> Properties -> Permissions -> tick "Allow executing file as program"
-   (or in a terminal:  chmod +x TeamMARS-*.AppImage )
+1. Copy the .AppImage file anywhere (e.g. your home folder).
+2. Right-click it -> Properties -> Permissions -> tick "Allow executing file as program"
+   (or in a terminal:  chmod +x Telemetry_*.AppImage )
 3. Double-click to start.
 
-TeamMARS-Telemetry layout: status bar at the bottom, Takeoff/Land/RTL/Pause just above it,
+Telemetry layout: status bar at the bottom, Takeoff/Land/RTL/Pause just above it,
 attitude + compass on the left, telemetry numbers on top.
 
 Cameras: press "Cameras" in the bottom strip. USB capture adapter (FPV receiver / HDMI grabber):
 hover a panel -> USB (press again to pick the next device). Network camera: hover -> URL -> paste the stream
 (e.g. rtsp://192.168.144.25:8554/main.264) -> Enter. Colour bars = adapter is connected but gets no video from the receiver.
 Hover again for Fill/Fit / Flip / Mirror / Swap / Size.
-AI detection (optional): see the vision/ folder on GitHub — setup.sh once, then run_vision.sh;
+AI detection (optional): Vision (YOLO): see the vision/ folder on GitHub — setup.sh once, then run_vision.sh;
 camera panel 2 shows the YOLO boxes.
 
 If it says "Cannot mount AppImage / FUSE":   sudo apt install libfuse2t64
 Drone USB port "busy"? Only one program can use the flight controller at a time —
-close the other TeamMARS app / QGroundControl / Mission Planner first.
-TeamMARS-Telemetry can't see the drone on USB? Add yourself to the dialout group once:
+close QGroundControl / Mission Planner first.
+Telemetry can't see the drone on USB? Add yourself to the dialout group once:
    sudo usermod -aG dialout $USER     (then log out and back in)
 
-Safety: neither app changes anything on the drone until you press Upload / Write / slide to confirm.
+Safety: Telemetry never changes anything on the drone until you press Upload or slide to confirm.
 
 Check the files are not corrupted (optional):
   sha256sum -c *.sha256
 
-Both apps are open source (GPL-3.0): https://github.com/prashaantsharma07/ISDC-27
+Open source (GPL-3.0): https://github.com/prashaantsharma07/ISDC-27
