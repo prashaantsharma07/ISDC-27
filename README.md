@@ -2,7 +2,7 @@
 
 <h1 align="center">TeamMARS</h1>
 <p align="center"><b>Mechatronics and Robotics Society · Thapar Institute of Engineering and Technology, Patiala</b><br>
-Ground-station software for <b>Garud</b>, our drone for the <b>International Space Drone Challenge (ISDC) 2026</b>.</p>
+Ground-station software for <b>Garud 2.0</b>, our drone for the <b>International Space Drone Challenge (ISDC) 2026</b>.</p>
 
 <p align="center">
 <a href="https://github.com/prashaantsharma07/ISDC-27/releases/latest"><b>⬇ Download v3.0 (Linux AppImage)</b></a>
