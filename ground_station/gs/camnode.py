@@ -137,7 +137,7 @@ class CamNode:
             namer = vision.ObjectNamer(self.cfg["objects"], self.cfg["_root"])
             hz = 10 if namer.device != "cpu" else 5
             self.workers["objects"] = vision.Worker("objects", namer, hz)
-            print("objects: YOLO-World on", namer.device, "FP16" if namer.half else "")
+            print("objects: YOLO-World on", namer.device, "FP16" if namer.half else "FP32")
         except Exception as e:
             self.obj_error = str(e)
             print("objects: disabled:", e)

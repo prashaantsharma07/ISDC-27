@@ -36,10 +36,18 @@ where each stage runs.
 
 | Stage | With a GPU | Without |
 |---|---|---|
-| live cleanup (blend, median, temporal) | GPU, FP16, ~1-2 ms | OpenCV on the CPU, ~5-10 ms |
-| object names (YOLO-World, DOWN) | GPU, FP16, ~10+ Hz | CPU, 2 threads, ~5 Hz |
-| depth obstacle warning (FRONT) | on by default, FP16 | off; flow-based warning only |
+| live cleanup (blend, median, temporal) | GPU, ~1-2 ms | OpenCV on the CPU, ~5-10 ms |
+| object names (YOLO-World, DOWN) | GPU, ~10+ Hz | CPU, 2 threads, ~5 Hz |
+| depth obstacle warning (FRONT) | on by default | off; flow-based warning only |
 | red boxes, optical flow | CPU background threads (light) | same |
+
+FP16 (half precision) is used only on cards where it is fast: compute capability 7.0 and up
+(GTX 16xx, RTX 20xx and newer). GTX 9xx/10xx (Maxwell/Pascal) run FP16 at a tiny fraction of
+FP32 speed, so they use FP32 automatically. `gs.py check` shows which one was picked.
+
+GTX 9xx/10xx: recent PyTorch CUDA 12.8+ builds may no longer include these cards. If
+`gs.py check` says CPU on a laptop that has one, install the PyTorch build for CUDA 12.6
+(or older) from pytorch.org.
 
 `denoise.gpu` and `obstacle.depth` can be set to `"off"` to force the CPU path.
 

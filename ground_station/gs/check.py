@@ -88,7 +88,8 @@ def run(cfg):
     gpu = dev not in (None, "cpu")
     print(OK if gpu else WARN, "compute:", describe())
     print("         live cleanup   ->", dev if gpu and cfg["denoise"].get("gpu", "auto") != "off" else "cpu (OpenCV)")
-    print("         object names   ->", ("%s FP16" % dev) if dev == "cuda" else (dev or "off (no PyTorch)"),
+    from .gpu import precision
+    print("         object names   ->", ("%s %s" % (dev, precision())) if dev == "cuda" else (dev or "off (no PyTorch)"),
           "" if gpu else "(~5 fps on CPU)")
     print("         depth obstacle ->", dev if gpu and cfg["obstacle"].get("depth", "auto") != "off" else "off (flow-only warning on CPU)")
     print("         red boxes, flow -> cpu (OpenCV, background threads)")

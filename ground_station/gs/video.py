@@ -344,7 +344,8 @@ class _TorchClean:
         import torch.nn.functional as F
         self.t, self.F, self.dev = torch, F, dev
         self.strength, self.median, self.deint = strength, median, deint
-        self.dtype = torch.float16 if dev == "cuda" else torch.float32
+        from .gpu import fp16_ok
+        self.dtype = torch.float16 if dev == "cuda" and fp16_ok() else torch.float32
         v = torch.tensor([0.22, 0.56, 0.22], dtype=self.dtype, device=dev)
         self.kv = v.view(1, 1, 3, 1).repeat(3, 1, 1, 1)          # vertical blend, per channel
         g = torch.tensor([1, 4, 6, 4, 1], dtype=self.dtype, device=dev) / 16.0

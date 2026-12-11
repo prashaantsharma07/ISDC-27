@@ -253,7 +253,8 @@ class DepthGPU:
         self.device = torch_device() or "cpu"
         self.proc = AutoImageProcessor.from_pretrained(path, local_files_only=True)
         self.model = AutoModelForDepthEstimation.from_pretrained(path, local_files_only=True).to(self.device).eval()
-        self.dtype = torch.float16 if self.device == "cuda" else torch.float32
+        from .gpu import fp16_ok
+        self.dtype = torch.float16 if self.device == "cuda" and fp16_ok() else torch.float32
         self.model = self.model.to(self.dtype)
         self.hist = []
 
@@ -296,7 +297,8 @@ class ObjectNamer:
             dev = torch_device() or "cpu"
             dev = "cuda:0" if dev == "cuda" else dev
         self.device = dev
-        self.half = dev.startswith("cuda")          # FP16 on NVIDIA: ~2x faster, same boxes
+        from .gpu import fp16_ok
+        self.half = dev.startswith("cuda") and fp16_ok()   # FP16 only where it is fast (GTX 16xx / RTX)
         if dev == "cpu":
             torch.set_num_threads(2)    # keep cores free for the live video
         model = None
