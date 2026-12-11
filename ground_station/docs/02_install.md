@@ -3,6 +3,32 @@
 Works on Windows 10/11 and Ubuntu 22.04/24.04. Do this at home, **online**; nothing
 downloads at the venue.
 
+## Quick way: one command per laptop
+
+Install Python (and on Windows tick "Add to PATH"), get the code, then run the setup script
+with the laptop's role. It does sections 2-4 and 6 below by itself (packages, PyTorch with
+CUDA if there is an NVIDIA GPU, models, map tiles, start at login, firewall) and finishes
+with the full self-check:
+
+```
+git clone -b ground-station https://github.com/rishabkjha/ISDC-27.git
+cd ISDC-27/ground_station
+./setup.sh front          # Ubuntu   (pilot / mission / front / down)
+setup.bat front           # Windows  (right-click > Run as administrator for the firewall)
+```
+
+It is safe to run again. Then edit `config.json` (section 5) and copy it to all four laptops.
+
+**Checks are automatic from then on:** every time a laptop starts its role (by hand or at
+login), the self-check for that role runs first: packages, GPU (and FP16/FP32), camera +
+capture buffering, telemetry radio, models, map tiles, and whether the Ethernet IP matches the
+role. The result is printed, saved to `flight_data/logs/check_<role>.txt`, and shown on the
+screens: a laptop pill or camera status reads `CHECK!n` if something failed (hover for
+details). Problems never stop the start-up. `python gs.py check` still runs the full check
+by hand, including whether the other three laptops answer.
+
+The sections below are the same steps by hand.
+
 ## 1. Python and ffmpeg
 
 * Windows: install Python 3.11 or 3.12 from python.org (tick "Add to PATH"), and
@@ -12,8 +38,8 @@ downloads at the venue.
 ## 2. Get the code and the packages
 
 ```
-git clone https://github.com/rishabkjha/isdc-ground-station.git
-cd isdc-ground-station
+git clone -b ground-station https://github.com/rishabkjha/ISDC-27.git
+cd ISDC-27/ground_station
 python -m venv .venv
 # Windows:  .venv\Scripts\activate        Ubuntu:  source .venv/bin/activate
 ```

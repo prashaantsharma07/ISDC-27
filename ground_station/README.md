@@ -34,6 +34,20 @@ Each program restarts itself if it crashes, hangs, or if its video feed freezes,
 screen shows whether the other three laptops, the telemetry link and both camera feeds are alive.
 It never sends the drone anywhere: markers are only pins on the map (ISDC: no autonomous flight).
 
+## Set up a laptop (once, online)
+
+```
+git clone -b ground-station https://github.com/rishabkjha/ISDC-27.git
+cd ISDC-27/ground_station
+./setup.sh pilot        # Ubuntu; Windows: setup.bat pilot   (pilot / mission / front / down)
+```
+
+The setup script installs everything that role needs (PyTorch with CUDA when it finds an
+NVIDIA GPU), downloads the models and offline map, sets start-at-login, and runs the
+self-check. After that the self-check runs **automatically every time the ground station
+starts**, and any problem shows as `CHECK!` on the screens. See
+[docs/02_install.md](docs/02_install.md).
+
 ## Sections
 
 1. [Overview and network setup](docs/01_network.md)
@@ -50,7 +64,8 @@ It never sends the drone anywhere: markers are only pins on the map (ISDC: no au
 ## Folder map
 
 ```
-gs.py              start any role, self-check, fake drone
+setup.sh/.bat      one-command setup of a laptop for its role, ends with the self-check
+gs.py              start any role (runs the self-check first), self-check, fake drone
 config.json        IPs, ports, camera devices, sensor names, tuning (one file for all laptops)
 config_local.json  everything on one computer with simulated drone + cameras
 gs/                the program (see gs/README.md)

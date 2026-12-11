@@ -391,8 +391,8 @@ class Hub:
             snap = self.snapshot()
             if self.net:
                 self.net.broadcast({"k": "state", "from": "pilot", "state": snap})
-                self.net.health = {"telem": "ok" if not ("TELEMETRY LOST" in snap["warnings"]) else "lost",
-                                   "link": self.dev, "armed": snap["armed"]}
+                self.net.health = dict(self.net.health, telem="ok" if not ("TELEMETRY LOST" in snap["warnings"]) else "lost",
+                                       link=self.dev, armed=snap["armed"])
             if self.flight and n % 4 == 0:
                 self.flight.row(snap)
             n += 1

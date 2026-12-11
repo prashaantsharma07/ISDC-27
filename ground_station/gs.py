@@ -5,8 +5,13 @@
   python gs.py mission    # mission / PPT laptop
   python gs.py front      # laptop with the FRONT camera capture card
   python gs.py down       # laptop with the DOWN camera capture card
-  python gs.py check      # checks this laptop: Python packages, camera, radio, network, models
+  python gs.py check      # checks this laptop: Python packages, camera, radio, network, models, GPU
   python gs.py sim-drone  # fake drone for rehearsal (see README)
+
+Before a role starts, the self-check runs automatically for that role (GPU,
+packages, camera / radio, models, map tiles); the result is printed, saved to
+flight_data/logs/check_<role>.txt and shown on the screens. Problems never stop the
+start-up. --skip-check skips it.
 
 Every role runs under a supervisor that restarts it within ~2 s if it crashes
 or hangs. Use --config FILE for another config (e.g. config_local.json).
@@ -31,6 +36,31 @@ def child(role, cfg):
         roles.run_mission(cfg)
     else:
         roles.run_cam(cfg, role)
+
+
+def startup_check(role, cfg):
+    """Run the quick self-check for this role; print it, save it, never block the start."""
+    import contextlib
+    import io
+    from gs.check import run
+    buf = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(buf):
+            bad = run(cfg, role_hint=role, startup=True)
+    except Exception as e:
+        buf.write("self-check crashed: %s: %s\n" % (type(e).__name__, e))
+        bad = 1
+    text = buf.getvalue()
+    print("---- automatic self-check (%s) ----" % role)
+    print(text.rstrip())
+    print("-----------------------------------")
+    try:
+        path = os.path.join(C.data_dir(cfg, "logs"), "check_%s.txt" % role)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("problems=%d\ntime=%s\n%s" % (bad, time.strftime("%Y-%m-%d %H:%M:%S"), text))
+    except OSError:
+        pass
+    return bad
 
 
 def supervise(role, cfg_path, cfg):
@@ -69,6 +99,7 @@ def main():
     ap.add_argument("--config", default=os.path.join(C.ROOT, "config.json"))
     ap.add_argument("--child", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--no-supervisor", action="store_true", help="run directly (debugging)")
+    ap.add_argument("--skip-check", action="store_true", help="do not run the automatic self-check at start")
     ap.add_argument("--target", default="127.0.0.1:14560", help="sim-drone: where the hub listens")
     a = ap.parse_args()
     cfg = C.load(a.config)
@@ -80,7 +111,12 @@ def main():
         print("fake drone ->", a.target)
         FakeDrone(a.target).run()
         return
-    if a.child or a.no_supervisor:
+    if a.child:
+        child(a.role, cfg)
+        return
+    if not a.skip_check:
+        startup_check(a.role, cfg)
+    if a.no_supervisor:
         child(a.role, cfg)
     else:
         print("ISDC ground station: %s (supervised; Ctrl+C to stop)" % a.role)

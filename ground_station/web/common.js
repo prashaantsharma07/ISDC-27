@@ -28,7 +28,9 @@ function renderLinks(el, d) {
   for (const r of ["pilot", "mission", "front", "down"]) {
     const x = L[r] || {};
     const up = x.self || x.up;
-    pills.push(`<span class="pill ${up ? "ok" : "bad"}">${r.toUpperCase()} ${x.self ? "(this)" : up ? (x.rtt_ms != null ? x.rtt_ms + "ms" : "up") : "DOWN"}</span>`);
+    const hc = (x.health || {}).check;
+    const tip = ((x.health || {}).check_text || "").replace(/["<>]/g, "");
+    pills.push(`<span class="pill ${up ? (hc ? "warn" : "ok") : "bad"}" title="${tip}">${r.toUpperCase()} ${x.self ? "(this)" : up ? (x.rtt_ms != null ? x.rtt_ms + "ms" : "up") : "DOWN"}${up && hc ? " CHECK!" + hc : ""}</span>`);
   }
   const tl = s && s.telem_age != null && s.telem_age < 3;
   pills.push(`<span class="pill ${tl ? "ok" : "bad"}">TELEM ${tl ? "OK" : "LOST"}</span>`);
@@ -41,10 +43,11 @@ function renderLinks(el, d) {
     const up = (L[r] || {}).up || (L[r] || {}).self;
     let cls = "bad", txt = "NO DATA";
     if (up && h.feed) {
-      txt = h.feed + (h.fps ? " " + h.fps + "fps" : "") + (h.compute ? (/CPU|not installed/.test(h.compute) ? " CPU" : " GPU") : "");
+      txt = h.feed + (h.fps ? " " + h.fps + "fps" : "") + (h.compute ? (/CPU|not installed/.test(h.compute) ? " CPU" : " GPU") : "")
+          + (h.check ? " CHECK!" + h.check : "");
       cls = h.feed === "LIVE" ? "ok" : h.feed === "RESTARTING" || h.feed === "NO SIGNAL" ? "bad" : "warn";
     }
-    pills.push(`<span class="pill ${cls}" title="${(h.compute || "").replace(/"/g, "")}">${r.toUpperCase()} CAM ${txt}</span>`);
+    pills.push(`<span class="pill ${cls}" title="${((h.compute || "") + (h.check_text ? " | " + h.check_text : "")).replace(/["<>]/g, "")}">${r.toUpperCase()} CAM ${txt}</span>`);
   }
   el.innerHTML = pills.join("");
 }

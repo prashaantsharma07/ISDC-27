@@ -88,6 +88,18 @@ class Recorder:
         self.q.put(None)
 
 
+def _read_check(cfg, role):
+    """Result of the automatic start-up self-check (gs.py writes it before starting the role)."""
+    try:
+        with open(os.path.join(C.data_dir(cfg, "logs"), "check_%s.txt" % role), encoding="utf-8") as f:
+            lines = f.read().splitlines()
+        bad = int(lines[0].split("=", 1)[1])
+        probs = [l.strip() for l in lines if "[FAIL]" in l or "[WARN]" in l]
+        return bad, "; ".join(probs)[:400]
+    except Exception:
+        return 0, ""
+
+
 class CamNode:
     def __init__(self, cfg, role):
         cv2.setNumThreads(2)        # leave CPU for the video loop
@@ -97,6 +109,7 @@ class CamNode:
         self.compute = "GPU" if dev not in (None, "cpu") else "CPU"
         self.compute_desc = describe()
         print("compute:", self.compute_desc)
+        self.check_bad, self.check_text = _read_check(cfg, role)
         self.cc = cfg["cameras"][role]
         self.net = Node(cfg, role, on_msg=self._on_msg)
         self.cap = Capture(dict(self.cc, sim_kind=role))
@@ -178,6 +191,8 @@ class CamNode:
         h, w = img.shape[:2]
         s = w / 768.0
         txt = "%s %s %.0ffps %s" % (self.role.upper(), self.feed, self.fps_out, self.compute)
+        if self.check_bad:
+            txt += " CHECK!%d" % self.check_bad
         if self.clean.held:
             txt += " HOLD"
         if self.rec:
@@ -402,7 +417,8 @@ class CamNode:
         wk["denoise"] = self.clean.device
         if self.obj_error:
             wk["objects"] = "OFF: " + self.obj_error[:60]
-        self.net.health = {"feed": self.feed, "compute": self.compute_desc, "why": self.reason, "fps": round(self.fps_out),
+        self.net.health = {"feed": self.feed, "compute": self.compute_desc, "check": self.check_bad,
+                           "check_text": self.check_text, "why": self.reason, "fps": round(self.fps_out),
                            "restarts": self.cap.restarts, "started": self.started,
                            "noise": round(self.clean.noise, 1), "workers": wk,
                            "rec": self.rec is not None, "telem": st is not None,

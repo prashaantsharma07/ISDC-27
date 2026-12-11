@@ -11,7 +11,7 @@ set STARTUP=%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup
   echo @echo off
   echo cd /d "%GS%"
   echo title ISDC %ROLE%
-  echo python gs.py %ROLE%
+  echo if exist .venv\Scripts\python.exe ^( .venv\Scripts\python.exe gs.py %ROLE% ^) else ^( python gs.py %ROLE% ^)
 ) > "%STARTUP%\isdc_%ROLE%.bat"
 echo Autostart created: "%STARTUP%\isdc_%ROLE%.bat"
 

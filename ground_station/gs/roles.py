@@ -16,6 +16,13 @@ def beat(cfg, role):
         f.write(str(time.time()))
 
 
+def check_health(cfg, role):
+    """Start-up self-check result for the screens' laptop pills."""
+    from .camnode import _read_check
+    bad, text = _read_check(cfg, role)
+    return {"check": bad, "check_text": text}
+
+
 def run_pilot(cfg):
     from .telemetry import Hub
     from .web import App, serve
@@ -26,6 +33,7 @@ def run_pilot(cfg):
         if m.get("k") == "cmd" and m.get("cmd") == "marker" and "hub" in hub_ref:
             App(cfg, "pilot", net, hub_ref["hub"]).marker(m.get("body", {}))
     net = Node(cfg, "pilot", on_msg)
+    net.health = check_health(cfg, "pilot")
     hub = Hub(cfg, net)
     hub_ref["hub"] = hub
     threading.Thread(target=hub.run, daemon=True).start()
@@ -42,7 +50,7 @@ def run_mission(cfg):
     serve(App(cfg, "mission", net), cfg["nodes"]["mission"]["web_port"])
     open_browser(cfg, "mission")
     while True:
-        net.health = {"telem": net.state() is not None}
+        net.health = dict(check_health(cfg, "mission") if not net.health else net.health, telem=net.state() is not None)
         beat(cfg, "mission")
         time.sleep(1)
 
