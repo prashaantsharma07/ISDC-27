@@ -1,0 +1,97 @@
+"""python gs.py check  -  one-minute self-test of THIS laptop before the flight."""
+import importlib
+import os
+import socket
+import sys
+
+from . import config as C
+
+OK, BAD, WARN = "  [ OK ]", "  [FAIL]", "  [WARN]"
+
+
+def my_ips():
+    ips = set()
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ips.add(info[4][0])
+    except OSError:
+        pass
+    try:
+        import psutil
+        for addrs in psutil.net_if_addrs().values():
+            for a in addrs:
+                if a.family == socket.AF_INET:
+                    ips.add(a.address)
+    except Exception:
+        pass
+    return ips
+
+
+def run(cfg):
+    bad = 0
+    print("Python", sys.version.split()[0], sys.platform)
+    for mod, need in (("cv2", "all"), ("numpy", "all"), ("pymavlink", "pilot"), ("serial", "pilot"),
+                      ("pandas", "post-flight tool"), ("mss", "mission screenshot"), ("psutil", "all"),
+                      ("ultralytics", "down cam object names"), ("torch", "down cam object names")):
+        try:
+            importlib.import_module(mod)
+            print(OK, mod)
+        except Exception as e:
+            print(WARN if need not in ("all",) else BAD, mod, "missing (needed for %s): %s" % (need, e))
+            bad += need == "all"
+    ips = my_ips()
+    role = None
+    for r, n in cfg["nodes"].items():
+        if n["ip"] in ips:
+            role = r
+    print(OK if role else WARN, "this laptop's IPs:", ", ".join(sorted(ips)) or "?",
+          "-> role '%s'" % role if role else "-> none of the configured IPs (set a static Ethernet IP)")
+    try:
+        import torch
+        print(OK if torch.cuda.is_available() else WARN, "NVIDIA GPU:",
+              torch.cuda.get_device_name(0) if torch.cuda.is_available() else "none (CPU fallback, objects ~5 fps)")
+    except Exception:
+        pass
+    if role == "pilot" or role is None:
+        from .telemetry import find_radio
+        dev = cfg["telemetry"]["device"]
+        found = find_radio() if dev == "auto" else dev
+        print(OK if found else WARN, "telemetry radio:", found or "not found (plug in the 433 MHz USB radio)")
+    for r in ("front", "down"):
+        if role in (r, None):
+            import cv2
+            from .video import _backend
+            cc = cfg["cameras"][r]
+            dev = cc["device"]
+            if dev == "sim":
+                print(OK, r, "camera: simulated")
+                continue
+            cap = cv2.VideoCapture(int(dev) if str(dev).isdigit() else dev, _backend(cc.get("backend", "auto")))
+            okc, img = cap.read() if cap.isOpened() else (False, None)
+            cap.release()
+            print(OK if okc else BAD, "%s camera (device %s):" % (r, dev),
+                  "%dx%d" % (img.shape[1], img.shape[0]) if okc else "cannot read - check capture card / device number")
+            bad += not okc
+    if role in ("down", None):
+        oc = cfg["objects"]
+        have = os.path.exists(C.path(cfg, oc["model"])) or os.path.exists(C.path(cfg, oc["base_model"]))
+        print(OK if have else WARN, "object model:", "present" if have else "missing - run tools/download_models.py online")
+    if role in ("pilot", "mission", None):
+        td = C.path(cfg, cfg["map"]["tile_dir"])
+        n = sum(len(f) for _, _, f in os.walk(td)) if os.path.isdir(td) else 0
+        print(OK if n > 100 else WARN, "offline map tiles:", n, "" if n > 100 else "- run tools/prefetch_tiles.py online")
+    print("\nPeers (start the other laptops, then run check again to see them answer):")
+    if role:
+        import time
+        from .net import Node
+        cfg2 = dict(cfg)
+        try:
+            node = Node(cfg2, role)
+            time.sleep(2.5)
+            for r, l in node.links().items():
+                if r != role:
+                    print(OK if l["up"] else WARN, r, cfg["nodes"][r]["ip"], ("rtt %s ms" % l["rtt_ms"]) if l["up"] else "no answer")
+        except OSError as e:
+            print(WARN, "port busy (ground station already running here?):", e)
+    print("\nResult:", "READY" if bad == 0 else "%d problem(s) above" % bad)
+    return 1 if bad else 0

@@ -1,0 +1,161 @@
+{
+  "_comment": "Everything on ONE computer for rehearsal: fake drone + fake cameras. python gs.py <role> --config config_local.json",
+  "nodes": {
+    "pilot": {
+      "ip": "127.0.0.1",
+      "port": 47801,
+      "web_port": 8080
+    },
+    "mission": {
+      "ip": "127.0.0.1",
+      "port": 47802,
+      "web_port": 8081
+    },
+    "front": {
+      "ip": "127.0.0.1",
+      "port": 47803,
+      "web_port": 8090
+    },
+    "down": {
+      "ip": "127.0.0.1",
+      "port": 47804,
+      "web_port": 8091
+    }
+  },
+  "telemetry": {
+    "_comment": "433 MHz USB radio on the PILOT laptop. Windows: COM5 etc. Linux: /dev/ttyUSB0. 'auto' scans.",
+    "device": "udpin:0.0.0.0:14560",
+    "baud": 57600,
+    "qgc_forward": [
+      "127.0.0.1:14550"
+    ],
+    "autopilot_sysid": 1,
+    "use_rangefinder_below_m": 7.0
+  },
+  "sensors": {
+    "_comment": "NAMED_VALUE_FLOAT names sent by the TELEM3 sensor unit -> label, unit",
+    "TEMP": [
+      "Temperature",
+      "°C"
+    ],
+    "HUM": [
+      "Humidity",
+      "%"
+    ],
+    "PRESS": [
+      "Pressure",
+      "hPa"
+    ],
+    "BALT": [
+      "BME280 altitude",
+      "m"
+    ],
+    "CO": [
+      "CO",
+      "ppm"
+    ],
+    "NO2": [
+      "NO2",
+      "ppm"
+    ],
+    "NH3": [
+      "NH3",
+      "ppm"
+    ]
+  },
+  "cameras": {
+    "front": {
+      "device": "sim",
+      "backend": "auto",
+      "capture_size": [
+        1280,
+        720
+      ],
+      "fourcc": "MJPG",
+      "work_size": [
+        768,
+        576
+      ],
+      "crop_4_3": true,
+      "ignore_top_frac": 0.3,
+      "spotter": true,
+      "obstacle": true,
+      "objects": false,
+      "record": true
+    },
+    "down": {
+      "device": "sim",
+      "backend": "auto",
+      "capture_size": [
+        1280,
+        720
+      ],
+      "fourcc": "MJPG",
+      "work_size": [
+        768,
+        576
+      ],
+      "crop_4_3": true,
+      "ignore_top_frac": 0.0,
+      "spotter": true,
+      "obstacle": false,
+      "objects": true,
+      "record": true
+    }
+  },
+  "denoise": {
+    "temporal": 0.45,
+    "median": 3,
+    "deinterlace": true
+  },
+  "spotter": {
+    "sensitivity": 3.2,
+    "min_area_frac": 0.0006,
+    "max_area_frac": 0.08,
+    "persist_frames": 3
+  },
+  "objects": {
+    "model": "models/objects_isdc.pt",
+    "base_model": "models/yolov8s-worldv2.pt",
+    "classes": [
+      "hammer",
+      "screwdriver",
+      "pliers",
+      "wrench",
+      "spanner",
+      "tripod",
+      "flag",
+      "small box",
+      "cube",
+      "toolbox",
+      "traffic cone",
+      "battery",
+      "solar panel",
+      "rover"
+    ],
+    "conf": 0.15,
+    "imgsz": 640,
+    "device": "auto"
+  },
+  "obstacle": {
+    "camera_tilt_deg": 20,
+    "camera_vfov_deg": 80,
+    "band_deg": 12,
+    "ttc_warn_s": 2.0,
+    "min_speed_ms": 0.3,
+    "depth_model": "models/depth_anything_v2_small"
+  },
+  "freeze": {
+    "no_frame_s": 1.5,
+    "static_s": 1.5,
+    "static_diff": 0.5,
+    "moving_diff": 1.5,
+    "moving_static_s": 1.0
+  },
+  "map": {
+    "tile_dir": "tiles",
+    "default_zoom": 19,
+    "max_zoom": 21
+  },
+  "data_dir": "flight_data_sim"
+}

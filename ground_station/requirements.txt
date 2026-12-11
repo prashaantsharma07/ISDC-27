@@ -1,0 +1,14 @@
+# all laptops
+numpy>=1.24
+opencv-python>=4.8
+psutil>=5.9
+pymavlink>=2.4.40
+pyserial>=3.5
+pandas>=2.0
+mss>=9.0
+# down-cam laptop (object names) and front-cam laptop (optional GPU depth):
+# install PyTorch first (NVIDIA: the CUDA build from pytorch.org; no GPU: plain `pip install torch`)
+ultralytics>=8.3
+git+https://github.com/ultralytics/CLIP.git
+transformers>=4.45
+huggingface_hub>=0.24
