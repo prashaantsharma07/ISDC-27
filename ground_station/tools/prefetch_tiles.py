@@ -7,7 +7,7 @@ mission maps work with no internet at the venue.
   python tools/prefetch_tiles.py --place "some place name" --radius 800
   python tools/prefetch_tiles.py --lat 30.3564 --lon 76.3625 --radius 600 --source osm
 
-Default zooms 14-20 (about 2-4k tiles for 600 m, ~40-80 MB). Copy the
+Default zooms 14-19 (about 1k tiles for 600 m, ~10-20 MB). Copy the
 resulting tiles/ folder to the pilot and mission laptops (same place in the
 ground-station folder). Satellite imagery: Esri World Imagery (respect their
 terms: personal/educational use, attribution). Street map: OpenStreetMap
@@ -64,7 +64,7 @@ def main():
     ap.add_argument("--lon", type=float)
     ap.add_argument("--radius", type=float, help="metres around the point (default 600)")
     ap.add_argument("--zmin", type=int, default=14)
-    ap.add_argument("--zmax", type=int, default=20)
+    ap.add_argument("--zmax", type=int, default=19)
     ap.add_argument("--source", choices=SOURCES, default="esri")
     ap.add_argument("--out", default=os.path.join(ROOT, "tiles"))
     a = ap.parse_args()

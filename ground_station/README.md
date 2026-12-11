@@ -3,24 +3,24 @@
 Four laptops on a wired Ethernet switch, one job each, fully **offline**:
 
 ```
-          433 MHz telemetry (YRRC)                5.8 GHz analog video (Zeus 800 mW)
-   Pixhawk 6C ────────────────┐          Jinjean 5MP (front) ─┐      Caddx Ratel 2 (down)
-     TELEM1 = radio           │                                └─ VTX ─┘
-     TELEM3 = sensor unit     │                          RC832H ─> AV-to-HDMI ─> USB capture
-                              v                                 │              │
-                      ┌──────────────┐                  ┌───────────────┐ ┌───────────────┐
-                      │   PILOT      │                  │  FRONT CAM    │ │  DOWN CAM     │
-                      │ telemetry hub│                  │ denoise, red  │ │ denoise, red  │
-                      │ pilot screen │                  │ boxes, obstacle││ boxes, height │
-                      │ (+ QGC)      │                  │ warning, rec  │ │ cm, object    │
-                      └──────┬───────┘                  └──────┬────────┘ │ names, rec    │
-                             │        wired Ethernet switch    │          └──────┬────────┘
-                      ───────┴────────────────┬────────────────┴─────────────────┴──────
-                                              │
-                                      ┌───────┴──────┐
-                                      │   MISSION    │  sensors, readings log, map with
-                                      │   screen     │  takeoff + markers, down cam in a
-                                      └──────────────┘  corner with object names -> PPT
+   Pixhawk 6C                         Jinjean B19 (front)        Caddx Ratel 2 (down)
+     TELEM1 = 433 MHz radio             Zeus VTX #1 (ch A)         Zeus VTX #2 (ch B)
+     TELEM3 = sensor unit                     |  5.8 GHz analog          |
+         |  433 MHz                       RC832H #1                  RC832H #2
+         v                            AV->HDMI -> USB capture    AV->HDMI -> USB capture
+  +--------------+                    +---------------+          +---------------+
+  |    PILOT     |                    |   FRONT CAM   |          |   DOWN CAM    |
+  | telemetry hub|                    | denoise, red  |          | denoise, red  |
+  | pilot screen |                    | boxes, obstacle|         | boxes, height |
+  |   (+ QGC)    |                    | warning, rec  |          | cm, object    |
+  +------+-------+                    +-------+-------+          | names, rec    |
+         |                                    |                  +-------+-------+
+  -------+--------------- wired Ethernet switch ---------------------------+-------
+                                  |
+                          +-------+------+
+                          |   MISSION    |  sensors, readings log, map with takeoff
+                          |   screen     |  + markers, down cam in a corner with
+                          +--------------+  object names -> PPT
 ```
 
 | Laptop | Runs | Hardware plugged in |
