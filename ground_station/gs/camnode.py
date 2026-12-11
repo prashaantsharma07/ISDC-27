@@ -21,6 +21,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import cv2
 import numpy as np
 
+from .draw import outline
+
 from . import config as C
 from .net import Node
 from .video import Capture, Cleaner, FreezeWatch
@@ -36,8 +38,8 @@ def put(img, text, org, scale, col, thick=2, bg=False):
         (w, h), b = cv2.getTextSize(text, font, scale, thick)
         x, y = org
         cv2.rectangle(img, (x - 4, y - h - 6), (x + w + 4, y + b + 2), (0, 0, 0), -1)
-    cv2.putText(img, text, org, font, scale, (0, 0, 0), thick + 3, cv2.LINE_AA)
-    cv2.putText(img, text, org, font, scale, col, thick, cv2.LINE_AA)
+    outline(img, text, org, font, scale, col, thick)
+
 
 
 class Recorder:

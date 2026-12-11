@@ -231,8 +231,8 @@ def draw_hud(img, r, extra=None):
     font = cv2.FONT_HERSHEY_SIMPLEX
 
     def txt(t, x, y, scale, col, thick=2):
-        cv2.putText(img, t, (int(x), int(y)), font, scale * s, (0, 0, 0), int(thick * s) + 3, cv2.LINE_AA)
-        cv2.putText(img, t, (int(x), int(y)), font, scale * s, col, int(thick * s), cv2.LINE_AA)
+        from .draw import outline
+        outline(img, t, (x, y), font, scale * s, col, max(1, int(thick * s)))
 
     if r is None:
         txt("NO TELEMETRY", 20 * s, 50 * s, 1.0, (0, 0, 255))
