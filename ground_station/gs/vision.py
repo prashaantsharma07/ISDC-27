@@ -161,12 +161,20 @@ class Obstacle:
         self.last_warn, self.last_warn_t = None, 0.0
         path = ocfg.get("depth_model", "")
         p = path if os.path.isabs(path) else os.path.join(cfg_root, path)
-        if path and os.path.isdir(p):
-            try:
-                self.depth = DepthGPU(p)
-                print("obstacle: depth model on", self.depth.device)
-            except Exception as e:
-                print("obstacle: depth model not used:", e)
+        use = ocfg.get("depth", "auto")            # auto = on whenever there is a GPU
+        from .gpu import torch_device
+        dev = torch_device()
+        self.depth_note = "off"
+        if use != "off" and (use == "force" or (dev and dev != "cpu")):
+            if os.path.isdir(p):
+                try:
+                    self.depth = DepthGPU(p)
+                    self.depth_note = "depth on " + self.depth.device
+                except Exception as e:
+                    self.depth_note = "depth failed: %s" % e
+            else:
+                self.depth_note = "GPU found but depth model missing: run tools/download_models.py"
+        print("obstacle:", self.depth_note)
 
     def __call__(self, img, st):
         gs = (st or {}).get("gs") or 0.0
@@ -240,16 +248,20 @@ class DepthGPU:
     def __init__(self, path):
         import torch
         from transformers import AutoImageProcessor, AutoModelForDepthEstimation
+        from .gpu import torch_device
         self.torch = torch
-        self.device = "cuda" if torch.cuda.is_available() else "cpu"
+        self.device = torch_device() or "cpu"
         self.proc = AutoImageProcessor.from_pretrained(path, local_files_only=True)
         self.model = AutoModelForDepthEstimation.from_pretrained(path, local_files_only=True).to(self.device).eval()
+        self.dtype = torch.float16 if self.device == "cuda" else torch.float32
+        self.model = self.model.to(self.dtype)
         self.hist = []
 
     def warn(self, img):
         rgb = cv2.cvtColor(cv2.resize(img, (384, 288)), cv2.COLOR_BGR2RGB)
         with self.torch.no_grad():
             x = self.proc(images=rgb, return_tensors="pt").to(self.device)
+            x["pixel_values"] = x["pixel_values"].to(self.dtype)
             d = self.model(**x).predicted_depth[0].float().cpu().numpy()   # larger = closer
         d = (d - np.percentile(d, 5)) / (np.percentile(d, 95) - np.percentile(d, 5) + 1e-6)
         h, w = d.shape
@@ -278,10 +290,13 @@ class ObjectNamer:
             return x if os.path.isabs(x) else os.path.join(cfg_root, x)
         classes = list(ocfg["classes"])
         baked, base = rp(ocfg["model"]), rp(ocfg.get("base_model", "models/yolov8s-worldv2.pt"))
+        from .gpu import torch_device
         dev = ocfg.get("device", "auto")
         if dev == "auto":
-            dev = "cuda:0" if torch.cuda.is_available() else "cpu"
+            dev = torch_device() or "cpu"
+            dev = "cuda:0" if dev == "cuda" else dev
         self.device = dev
+        self.half = dev.startswith("cuda")          # FP16 on NVIDIA: ~2x faster, same boxes
         if dev == "cpu":
             torch.set_num_threads(2)    # keep cores free for the live video
         model = None
@@ -303,7 +318,8 @@ class ObjectNamer:
         self.names = self.model.names
 
     def __call__(self, img, _extra=None):
-        r = self.model.predict(img, conf=self.conf, imgsz=self.imgsz, device=self.device, verbose=False)[0]
+        r = self.model.predict(img, conf=self.conf, imgsz=self.imgsz, device=self.device,
+                               half=self.half, verbose=False)[0]
         out = []
         for b, c, k in zip(r.boxes.xyxy.cpu().numpy(), r.boxes.conf.cpu().numpy(), r.boxes.cls.cpu().numpy()):
             x1, y1, x2, y2 = b

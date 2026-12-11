@@ -26,6 +26,23 @@ laptop sends them to the others at 20 Hz, and the pilot/mission screens refresh 
 Most of the remaining ground-side delay is hardware: the AV-to-HDMI converter plus the USB capture
 card (typically 50-100 ms). A capture card that takes composite (AV) directly removes the converter.
 
+## GPU use (automatic)
+
+At start-up each camera program checks the laptop and picks the device by itself (no setting
+needed): NVIDIA GPU (CUDA), else Intel GPU through PyTorch `xpu` if that build is installed,
+else the CPU. It prints the choice in its log, shows `GPU` or `CPU` in the video's status line
+and on every screen's top bar (hover over the pill to see the model), and `python gs.py check` lists
+where each stage runs.
+
+| Stage | With a GPU | Without |
+|---|---|---|
+| live cleanup (blend, median, temporal) | GPU, FP16, ~1-2 ms | OpenCV on the CPU, ~5-10 ms |
+| object names (YOLO-World, DOWN) | GPU, FP16, ~10+ Hz | CPU, 2 threads, ~5 Hz |
+| depth obstacle warning (FRONT) | on by default, FP16 | off; flow-based warning only |
+| red boxes, optical flow | CPU background threads (light) | same |
+
+`denoise.gpu` and `obstacle.depth` can be set to `"off"` to force the CPU path.
+
 ## Live RF-noise cleanup (both cameras)
 
 1. Undo the converter's 16:9: black side bars are cropped (or the stretch undone), back to 4:3 PAL.

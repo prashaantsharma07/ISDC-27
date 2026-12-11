@@ -83,12 +83,15 @@ def run(cfg):
             role = r
     print(OK if role else WARN, "this laptop's IPs:", ", ".join(sorted(ips)) or "?",
           "-> role '%s'" % role if role else "-> none of the configured IPs (set a static Ethernet IP)")
-    try:
-        import torch
-        print(OK if torch.cuda.is_available() else WARN, "NVIDIA GPU:",
-              torch.cuda.get_device_name(0) if torch.cuda.is_available() else "none (CPU fallback, objects ~5 fps)")
-    except Exception:
-        pass
+    from .gpu import torch_device, describe
+    dev = torch_device()
+    gpu = dev not in (None, "cpu")
+    print(OK if gpu else WARN, "compute:", describe())
+    print("         live cleanup   ->", dev if gpu and cfg["denoise"].get("gpu", "auto") != "off" else "cpu (OpenCV)")
+    print("         object names   ->", ("%s FP16" % dev) if dev == "cuda" else (dev or "off (no PyTorch)"),
+          "" if gpu else "(~5 fps on CPU)")
+    print("         depth obstacle ->", dev if gpu and cfg["obstacle"].get("depth", "auto") != "off" else "off (flow-only warning on CPU)")
+    print("         red boxes, flow -> cpu (OpenCV, background threads)")
     if role == "pilot" or role is None:
         from .telemetry import find_radio
         dev = cfg["telemetry"]["device"]

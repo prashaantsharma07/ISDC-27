@@ -41,10 +41,10 @@ function renderLinks(el, d) {
     const up = (L[r] || {}).up || (L[r] || {}).self;
     let cls = "bad", txt = "NO DATA";
     if (up && h.feed) {
-      txt = h.feed + (h.fps ? " " + h.fps + "fps" : "");
+      txt = h.feed + (h.fps ? " " + h.fps + "fps" : "") + (h.compute ? (/CPU|not installed/.test(h.compute) ? " CPU" : " GPU") : "");
       cls = h.feed === "LIVE" ? "ok" : h.feed === "RESTARTING" || h.feed === "NO SIGNAL" ? "bad" : "warn";
     }
-    pills.push(`<span class="pill ${cls}">${r.toUpperCase()} CAM ${txt}</span>`);
+    pills.push(`<span class="pill ${cls}" title="${(h.compute || "").replace(/"/g, "")}">${r.toUpperCase()} CAM ${txt}</span>`);
   }
   el.innerHTML = pills.join("");
 }

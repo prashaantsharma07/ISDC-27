@@ -4,7 +4,7 @@ or uses the GPU depth obstacle warning (front cam). After this, everything
 works offline.
 
   python tools/download_models.py            # object namer (YOLO-World) for the classes in config.json
-  python tools/download_models.py --depth    # also Depth Anything V2 small (front cam, GPU recommended)
+  python tools/download_models.py --depth    # also Depth Anything V2 small (fetched automatically on a GPU laptop)
 
 What it does:
   * downloads models/yolov8s-worldv2.pt
@@ -42,7 +42,9 @@ def main():
     m.set_classes(list(oc["classes"]))               # downloads + caches CLIP
     m.save(baked)
     print("object model ready:", baked, list(YOLOWorld(baked).names.values()))
-    if a.depth:
+    from gs.gpu import torch_device, describe
+    print("compute:", describe())
+    if a.depth or (torch_device() not in (None, "cpu")):
         from huggingface_hub import snapshot_download
         dst = C.path(cfg, cfg["obstacle"]["depth_model"])
         snapshot_download("depth-anything/Depth-Anything-V2-Small-hf", local_dir=dst)

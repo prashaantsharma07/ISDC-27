@@ -107,7 +107,8 @@
     "temporal": 0.45,
     "median": 3,
     "deinterlace": true,
-    "low_latency": false
+    "low_latency": false,
+    "gpu": "auto"
   },
   "spotter": {
     "sensitivity": 3.2,
@@ -142,6 +143,7 @@
     "camera_tilt_deg": 20,
     "camera_vfov_deg": 80,
     "band_deg": 12,
+    "depth": "auto",
     "ttc_warn_s": 2.0,
     "min_speed_ms": 0.3,
     "depth_model": "models/depth_anything_v2_small"

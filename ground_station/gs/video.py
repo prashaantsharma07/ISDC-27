@@ -223,6 +223,17 @@ class Cleaner:
         self.held = False
         self.noise = 0.0
         self._bars = None
+        self.gpu = None
+        want = dcfg.get("gpu", "auto")
+        if want != "off":
+            from .gpu import torch_device
+            dev = torch_device()
+            if dev and (dev != "cpu" or want == "force"):
+                try:
+                    self.gpu = _TorchClean(dev, self.strength, self.median, self.deint)
+                except Exception as e:
+                    print("denoise: GPU path not used:", e)
+        self.device = self.gpu.dev if self.gpu else "cpu"
 
     def _geometry(self, img):
         h, w = img.shape[:2]
@@ -240,6 +251,8 @@ class Cleaner:
 
     def process(self, img, now):
         img = self._geometry(img)
+        if self.gpu is not None:
+            return self._process_gpu(img, now)
         if self.deint:
             img = cv2.GaussianBlur(img, (1, 3), 0, sigmaY=0.6)
         if self.median >= 3:
@@ -286,7 +299,79 @@ class Cleaner:
         self.last_good, self.last_good_t = out, now
         return out, False
 
+    def _dropout(self, img, now):
+        """Same RF-wreck test as the CPU path, on a small grey copy (cheap on any CPU)."""
+        small = cv2.resize(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), (192, 144), interpolation=cv2.INTER_AREA)
+        self.noise = float(np.abs(cv2.Laplacian(small, cv2.CV_16S)).mean())
+        hist = self.noise_hist
+        base = float(np.median(hist)) if len(hist) >= 10 else None
+        bad = base is not None and self.noise > base * 2.2 + 4
+        if self.prev_gray is not None:
+            rows = np.abs(small.astype(np.int16) - self.prev_gray.astype(np.int16)).mean(axis=1)
+            if rows.max() > 60 and np.median(rows) < 15:
+                bad = True
+        self.prev_gray = small
+        if not bad:
+            hist.append(self.noise)
+            if len(hist) > 75:
+                del hist[0]
+        return bad
+
+    def _process_gpu(self, img, now):
+        bad = self._dropout(img, now)
+        if bad and self.last_good is not None and now - self.last_good_t < 0.15:
+            self.held = True
+            return self.last_good.copy(), True
+        self.held = False
+        out = self.gpu.run(img)
+        self.last_good, self.last_good_t = out, now
+        return out, False
+
     def reset(self):
+        if self.gpu is not None:
+            self.gpu.acc = None
         self.acc, self.prev_gray, self.last_good = None, None, None
         self.noise_hist = []
         self._bars = None
+
+
+class _TorchClean:
+    """Line blend + 3x3 median + motion-adaptive temporal filter on the GPU (PyTorch).
+    Same maths as the CPU path; one upload and one download per frame."""
+
+    def __init__(self, dev, strength, median, deint):
+        import torch
+        import torch.nn.functional as F
+        self.t, self.F, self.dev = torch, F, dev
+        self.strength, self.median, self.deint = strength, median, deint
+        self.dtype = torch.float16 if dev == "cuda" else torch.float32
+        v = torch.tensor([0.22, 0.56, 0.22], dtype=self.dtype, device=dev)
+        self.kv = v.view(1, 1, 3, 1).repeat(3, 1, 1, 1)          # vertical blend, per channel
+        g = torch.tensor([1, 4, 6, 4, 1], dtype=self.dtype, device=dev) / 16.0
+        self.kg = (g.view(5, 1) * g.view(1, 5)).view(1, 1, 5, 5)  # 5x5 Gaussian
+        self.acc = None
+        self.run(np.zeros((576, 768, 3), np.uint8))               # warm up kernels
+        self.acc = None
+
+    def run(self, img):
+        t, F = self.t, self.F
+        with t.no_grad():
+            x = t.from_numpy(img).to(self.dev, non_blocking=True).permute(2, 0, 1).unsqueeze(0).to(self.dtype)
+            if self.deint:
+                x = F.conv2d(F.pad(x, (0, 0, 1, 1), mode="replicate"), self.kv, groups=3)
+            if self.median >= 3:
+                p = F.pad(x, (1, 1, 1, 1), mode="replicate")
+                patches = p.unfold(2, 3, 1).unfold(3, 3, 1)          # 1,3,H,W,3,3
+                x = patches.reshape(*patches.shape[:4], 9).median(dim=-1).values
+            if self.strength > 0:
+                if self.acc is None or self.acc.shape != x.shape:
+                    self.acc = x.clone()
+                else:
+                    d = (x - self.acc).abs().mean(dim=1, keepdim=True)
+                    d = F.conv2d(F.pad(d, (2, 2, 2, 2), mode="replicate"), self.kg)
+                    a = ((d - 6.0) / 24.0).clamp(0.0, 1.0)
+                    a = (1.0 - self.strength) + self.strength * a
+                    self.acc = self.acc + a * (x - self.acc)
+                x = self.acc
+            out = x.clamp(0, 255).to(t.uint8).squeeze(0).permute(1, 2, 0).contiguous().cpu().numpy()
+        return out

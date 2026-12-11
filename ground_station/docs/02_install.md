@@ -49,9 +49,9 @@ python tools/prefetch_tiles.py --preset thapar    # practice field, Thapar Insti
 python tools/prefetch_tiles.py --preset dsu       # ISDC venue, DSU Devarakaggalahalli campus, Bengaluru
 ```
 
-The `dsu` preset looks the campus up by name and prints an OpenStreetMap link to the centre
-point. Open it and check that it is the right campus (DSU has several). If not, pass
-`--lat/--lon` of the flying field instead. ~1-2 km radius at zoom 14-19 is a few thousand tiles. Copy the `tiles/` folder to both
+The `dsu` preset is centred on the DSU Harohalli main campus (12.659540 N, 77.450765 E,
+postcode 562112, as in the rulebook). If the flying field turns out to be elsewhere, pass
+`--lat/--lon` of the field instead. ~1-2 km radius at zoom 14-19 is a few thousand tiles. Copy the `tiles/` folder to both
 laptops if you downloaded it on another computer.
 
 ## 5. Config
