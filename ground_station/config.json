@@ -17,14 +17,16 @@
   },
 
   "sensors": {
-    "_comment": "NAMED_VALUE_FLOAT names sent by the TELEM3 sensor unit -> label, unit",
-    "TEMP":  ["Temperature", "°C"],
-    "HUM":   ["Humidity", "%"],
-    "PRESS": ["Pressure", "hPa"],
-    "BALT":  ["BME280 altitude", "m"],
-    "CO":    ["CO", "ppm"],
-    "NO2":   ["NO2", "ppm"],
-    "NH3":   ["NH3", "ppm"]
+    "_comment": "NAMED_VALUE_FLOAT names sent by the TELEM3 sensor unit (XIAO firmware) -> label, unit",
+    "BARO_T":  ["Temperature", "°C"],
+    "BARO_H":  ["Humidity", "%"],
+    "BARO_P":  ["Pressure", "hPa"],
+    "GAS_CO":  ["CO (raw)", "counts"],
+    "GAS_NO2": ["NO2 (raw)", "counts"],
+    "GAS_NH3": ["NH3 (raw)", "counts"],
+    "CO_MV":   ["CO", "mV"],
+    "NO2_MV":  ["NO2", "mV"],
+    "NH3_MV":  ["NH3", "mV"]
   },
 
   "cameras": {

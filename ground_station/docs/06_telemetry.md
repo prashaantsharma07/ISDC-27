@@ -38,15 +38,15 @@ shows them. Names (edit `config.json > sensors` to match whatever your unit send
 
 | Name | Meaning | Unit |
 |---|---|---|
-| TEMP | temperature | deg C |
-| HUM | relative humidity | % |
-| PRESS | pressure | hPa |
-| BALT | BME280 altitude since power-on | m |
-| CO / NO2 / NH3 | MICS-6814 gases (approximate) | ppm |
+| GAS_CO / GAS_NO2 / GAS_NH3 | MICS-6814 channel, raw 12-bit ADC | counts |
+| CO_MV / NO2_MV / NH3_MV | same channels as voltage | mV |
+| BARO_P / BARO_T / BARO_H | BME280 pressure / temperature / humidity | hPa / deg C / % |
 
-ArduPilot: `SERIAL3_PROTOCOL = 2`, `SERIAL3_BAUD = 57`, reboot. A ready-made firmware for the
-XIAO ESP32-S3 is in [esp32/](../esp32/README.md). Any other name the unit sends also shows up in the
-box automatically.
+ArduPilot on the Pixhawk 6C: TELEM3 is **SERIAL5**: `SERIAL5_PROTOCOL = 2`,
+`SERIAL5_BAUD = 115` (the firmware runs at 115200), then reboot. The firmware, wiring and a
+step-by-step check are in [esp32/](../esp32/README.md). Any other name the unit sends also shows
+up in the box automatically. NAMED_VALUE messages from a ground station (system 255, e.g.
+Mission Planner's own) are ignored.
 
 ## Flight logs on the pilot laptop
 

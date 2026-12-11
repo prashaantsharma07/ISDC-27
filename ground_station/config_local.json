@@ -33,34 +33,42 @@
     "use_rangefinder_below_m": 7.0
   },
   "sensors": {
-    "_comment": "NAMED_VALUE_FLOAT names sent by the TELEM3 sensor unit -> label, unit",
-    "TEMP": [
+    "_comment": "NAMED_VALUE_FLOAT names sent by the TELEM3 sensor unit (XIAO firmware) -> label, unit",
+    "BARO_T": [
       "Temperature",
       "°C"
     ],
-    "HUM": [
+    "BARO_H": [
       "Humidity",
       "%"
     ],
-    "PRESS": [
+    "BARO_P": [
       "Pressure",
       "hPa"
     ],
-    "BALT": [
-      "BME280 altitude",
-      "m"
+    "GAS_CO": [
+      "CO (raw)",
+      "counts"
     ],
-    "CO": [
+    "GAS_NO2": [
+      "NO2 (raw)",
+      "counts"
+    ],
+    "GAS_NH3": [
+      "NH3 (raw)",
+      "counts"
+    ],
+    "CO_MV": [
       "CO",
-      "ppm"
+      "mV"
     ],
-    "NO2": [
+    "NO2_MV": [
       "NO2",
-      "ppm"
+      "mV"
     ],
-    "NH3": [
+    "NH3_MV": [
       "NH3",
-      "ppm"
+      "mV"
     ]
   },
   "cameras": {

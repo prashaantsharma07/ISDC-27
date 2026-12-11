@@ -303,6 +303,8 @@ class Hub:
             if low.startswith(("prearm", "arm:")) or "prearm" in low:
                 self.prearm[txt] = now
         elif typ in ("NAMED_VALUE_FLOAT", "NAMED_VALUE_INT"):
+            if src_sys == 255:          # a ground station's own values (e.g. Mission Planner), not the drone
+                return
             name = m.name.rstrip("\x00") if isinstance(m.name, str) else m.name.decode(errors="ignore").rstrip("\x00")
             self.sensors[name] = [float(m.value), now]
         # elevation: down rangefinder while it is in range, else baro/EKF height

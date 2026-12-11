@@ -62,9 +62,12 @@ class FakeDrone:
                 # TELEM3 sensor unit (separate component, like the ESP32 would be)
                 sm = self.sens.mav
                 sm.heartbeat_send(m.MAV_TYPE_ONBOARD_CONTROLLER, m.MAV_AUTOPILOT_INVALID, 0, 0, 4)
-                for name, v in (("TEMP", 29.5 + math.sin(t / 30)), ("HUM", 48 + 3 * math.sin(t / 20)),
-                                ("PRESS", 912.4 - alt * 0.12), ("BALT", alt), ("CO", 1.8 + 0.2 * math.sin(t)),
-                                ("NO2", 0.06), ("NH3", 0.9)):
+                # same names as the team's XIAO firmware (esp32/), 2 readings per second
+                co, no2, nh3 = 1450 + 120 * math.sin(t / 7), 610 + 30 * math.sin(t / 11), 980 + 60 * math.sin(t / 5)
+                for name, v in (("GAS_CO", co), ("GAS_NO2", no2), ("GAS_NH3", nh3),
+                                ("CO_MV", co * 0.8), ("NO2_MV", no2 * 0.8), ("NH3_MV", nh3 * 0.8),
+                                ("BARO_P", 912.4 - alt * 0.12), ("BARO_T", 29.5 + math.sin(t / 30)),
+                                ("BARO_H", 48 + 3 * math.sin(t / 20))):
                     sm.named_value_float_send(int(t * 1000), name.encode(), float(v))
             mav.global_position_int_send(int(t * 1000), int(lat * 1e7), int(lon * 1e7), int((920 + alt) * 1000),
                                          int(alt * 1000), int(gs * 100 * math.cos(ang)), int(gs * 100 * math.sin(ang)),

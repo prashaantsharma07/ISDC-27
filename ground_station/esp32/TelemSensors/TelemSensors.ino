@@ -1,133 +1,167 @@
-/*
-  TELEM3 sensor unit for the ISDC quad  (Seeed XIAO ESP32-S3 + BME280 + MICS-6814)
-
-  Sends the readings to the Pixhawk's TELEM3 port as MAVLink NAMED_VALUE_FLOAT
-  messages. ArduPilot forwards them down the 433 MHz telemetry link, and the
-  ground station shows them in the mission screen's sensor box.
-
-  Names sent (must match "sensors" in config.json):
-    TEMP  degC   HUM  %   PRESS  hPa   BALT  m (BME280 altitude vs. power-on)
-    CO    ppm    NO2  ppm  NH3  ppm   (MICS-6814, approximate: see notes)
-
-  Wiring (XIAO ESP32-S3):
-    BME280   SDA -> D4 (GPIO5), SCL -> D5 (GPIO6), VCC 3V3, GND
-    MICS-6814 analog outputs (through a divider if the module runs at 5 V,
-    the ESP32 pin must stay below 3.3 V):
-             CO/RED -> D0 (GPIO1), NO2/OX -> D1 (GPIO2), NH3 -> D2 (GPIO3)
-    Pixhawk TELEM3:  XIAO D6/TX (GPIO43) -> TELEM3 RX,  D7/RX (GPIO44) -> TELEM3 TX,  GND -> GND
-                     (do NOT connect TELEM3 5 V if the XIAO is powered by USB)
-
-  ArduPilot parameters (Mission Planner > Full Parameter List):
-    SERIAL3_PROTOCOL = 2   (MAVLink2)
-    SERIAL3_BAUD     = 57  (57600)
-    then reboot the Pixhawk.
-
-  Libraries: "Adafruit BME280 Library" (+ Adafruit Unified Sensor) from the Library Manager.
-*/
+#include <Arduino.h>
 #include <Wire.h>
+#include <math.h>
 #include <Adafruit_BME280.h>
+#include <common/mavlink.h>
 
-// ---------------- settings
-const uint32_t MAV_BAUD = 57600;
-const int TX_PIN = 43, RX_PIN = 44;
-const int SDA_PIN = 5, SCL_PIN = 6;
-const int PIN_CO = 1, PIN_NO2 = 2, PIN_NH3 = 3;
-const float ADC_VREF = 3.3f;
-const float DIVIDER = 1.0f;          // set to 1.5 if you used a 10k/20k divider on a 5 V module
-const float VCC_SENSOR = 5.0f;       // supply of the MICS-6814 load resistors
-const float RL = 47000.0f;           // load resistor on your module (check its schematic)
-const uint8_t SYSID = 1;             // same system as the Pixhawk
-const uint8_t COMPID = 158;          // MAV_COMP_ID_PERIPHERAL
-const uint32_t SEND_MS = 500;        // 2 readings per second
-const uint32_t WARMUP_MS = 60000;    // R0 (clean-air baseline) is taken over the first minute
+// ---------- EXISTING GAS SENSOR PINS ----------
+constexpr uint8_t PIN_CO  = D2;
+constexpr uint8_t PIN_NH3 = D1;
+constexpr uint8_t PIN_NO2 = D0;
 
+// ---------- BME280 I2C PINS ----------
+constexpr uint8_t PIN_SDA = D4;
+constexpr uint8_t PIN_SCL = D5;
+
+// ---------- PIXHAWK TELEM3 UART ----------
+// Pixhawk TX -> XIAO RX
+// Pixhawk RX <- XIAO TX
+constexpr int PIN_UART_RX = D7;
+constexpr int PIN_UART_TX = D6;
+
+constexpr uint32_t PIXHAWK_BAUD = 115200;
+constexpr uint8_t MAV_SYS_ID = 42;
+constexpr uint8_t MAV_COMP_ID = MAV_COMP_ID_ONBOARD_COMPUTER;
+
+constexpr uint8_t BME_ADDR = 0x76;
+constexpr uint32_t SEND_INTERVAL_MS = 500;
+
+HardwareSerial &pixhawk = Serial1;
 Adafruit_BME280 bme;
-bool bmeOk = false;
-float p0 = 0;                        // pressure at power-on (hPa) for relative altitude
-float r0CO = 0, r0NO2 = 0, r0NH3 = 0;
-uint32_t r0n = 0;
-uint8_t seq = 0;
 
-// ---------------- minimal MAVLink v1 (no library needed)
-static void crcAcc(uint8_t b, uint16_t &crc) {
-  uint8_t t = b ^ (uint8_t)(crc & 0xff);
-  t ^= (t << 4);
-  crc = (crc >> 8) ^ ((uint16_t)t << 8) ^ ((uint16_t)t << 3) ^ (t >> 4);
+bool bmeOK = false;
+uint32_t lastSend = 0;
+
+// Send one MAVLink NAMED_VALUE_FLOAT packet.
+// The value is a measurement, not a flight-control command.
+void sendNamedValue(const char *name, float value)
+{
+    if (!isfinite(value)) {
+        return;
+    }
+
+    mavlink_message_t msg;
+
+    mavlink_msg_named_value_float_pack(
+        MAV_SYS_ID,
+        MAV_COMP_ID,
+        &msg,
+        millis(),
+        name,
+        value
+    );
+
+    uint8_t packet[MAVLINK_MAX_PACKET_LEN];
+    uint16_t packetLength =
+        mavlink_msg_to_send_buffer(packet, &msg);
+
+    pixhawk.write(packet, packetLength);
 }
 
-static void mavSend(uint8_t msgid, const uint8_t *payload, uint8_t len, uint8_t crcExtra) {
-  uint8_t hdr[6] = {0xFE, len, seq++, SYSID, COMPID, msgid};
-  uint16_t crc = 0xFFFF;
-  for (int i = 1; i < 6; i++) crcAcc(hdr[i], crc);
-  for (int i = 0; i < len; i++) crcAcc(payload[i], crc);
-  crcAcc(crcExtra, crc);
-  Serial1.write(hdr, 6);
-  Serial1.write(payload, len);
-  Serial1.write((uint8_t)(crc & 0xff));
-  Serial1.write((uint8_t)(crc >> 8));
+// Print the readings to the USB serial monitor.
+void printReadings(
+    int coRaw, int nh3Raw, int no2Raw,
+    uint32_t coMv, uint32_t nh3Mv, uint32_t no2Mv
+) {
+    Serial.printf(
+        "CO=%d (%lu mV) | NH3=%d (%lu mV) | "
+        "NO2=%d (%lu mV)\n",
+        coRaw, (unsigned long)coMv,
+        nh3Raw, (unsigned long)nh3Mv,
+        no2Raw, (unsigned long)no2Mv
+    );
 }
 
-static void sendHeartbeat() {
-  uint8_t p[9] = {0};                 // custom_mode(4)=0, type, autopilot, base_mode, status, version
-  p[4] = 18;                          // MAV_TYPE_ONBOARD_CONTROLLER
-  p[5] = 8;                           // MAV_AUTOPILOT_INVALID
-  p[7] = 4;                           // MAV_STATE_ACTIVE
-  p[8] = 3;
-  mavSend(0, p, 9, 50);
+void setup()
+{
+    Serial.begin(115200);
+    delay(800);
+
+    Serial.println();
+    Serial.println("XIAO -> Pixhawk TELEM3 sensor telemetry");
+
+    // 12-bit ADC: counts are nominally 0-4095.
+    analogReadResolution(12);
+
+    analogSetPinAttenuation(PIN_CO, ADC_11db);
+    analogSetPinAttenuation(PIN_NH3, ADC_11db);
+    analogSetPinAttenuation(PIN_NO2, ADC_11db);
+
+    // Start BME280 I2C.
+    Wire.begin(PIN_SDA, PIN_SCL);
+
+    bmeOK = bme.begin(BME_ADDR, &Wire);
+
+    if (!bmeOK) {
+        bmeOK = bme.begin(0x77, &Wire);
+    }
+
+    Serial.println(
+        bmeOK ? "BME280 detected" :
+                "BME280 not detected: check I2C wiring"
+    );
+
+    // Start MAVLink UART to Pixhawk TELEM3.
+    pixhawk.begin(
+        PIXHAWK_BAUD,
+        SERIAL_8N1,
+        PIN_UART_RX,
+        PIN_UART_TX
+    );
+
+    Serial.println("UART started at 115200 baud");
 }
 
-static void sendValue(const char *name, float v) {
-  uint8_t p[18] = {0};                // time_boot_ms(4), value(4), name[10]
-  uint32_t t = millis();
-  memcpy(p, &t, 4);
-  memcpy(p + 4, &v, 4);
-  strncpy((char *)p + 8, name, 10);
-  mavSend(251, p, 18, 170);           // NAMED_VALUE_FLOAT
-}
+void loop()
+{
+    const uint32_t now = millis();
 
-// ---------------- MICS-6814
-static float readRs(int pin) {
-  uint32_t mv = 0;
-  for (int i = 0; i < 8; i++) mv += analogReadMilliVolts(pin);
-  float v = (mv / 8.0f) / 1000.0f * DIVIDER;
-  if (v < 0.01f) v = 0.01f;
-  return RL * (VCC_SENSOR - v) / v;   // sensor resistance
-}
+    if (now - lastSend < SEND_INTERVAL_MS) {
+        delay(2);
+        return;
+    }
 
-void setup() {
-  Serial.begin(115200);
-  Serial1.begin(MAV_BAUD, SERIAL_8N1, RX_PIN, TX_PIN);
-  Wire.begin(SDA_PIN, SCL_PIN);
-  bmeOk = bme.begin(0x76) || bme.begin(0x77);
-  if (bmeOk) p0 = bme.readPressure() / 100.0f;
-  analogReadResolution(12);
-  Serial.println(bmeOk ? "BME280 ok" : "BME280 NOT FOUND");
-}
+    lastSend = now;
 
-void loop() {
-  static uint32_t lastSend = 0, lastHb = 0;
-  uint32_t now = millis();
-  if (now - lastHb >= 1000) { lastHb = now; sendHeartbeat(); }
-  if (now - lastSend < SEND_MS) return;
-  lastSend = now;
+    // Read the three analog gas channels.
+    const int coRaw  = analogRead(PIN_CO);
+    const int nh3Raw = analogRead(PIN_NH3);
+    const int no2Raw = analogRead(PIN_NO2);
 
-  float rsCO = readRs(PIN_CO), rsNO2 = readRs(PIN_NO2), rsNH3 = readRs(PIN_NH3);
-  if (now < WARMUP_MS) {             // learn clean-air baseline while the heater warms up
-    r0CO += rsCO; r0NO2 += rsNO2; r0NH3 += rsNH3; r0n++;
-  }
-  if (bmeOk) {
-    float pr = bme.readPressure() / 100.0f;
-    sendValue("TEMP", bme.readTemperature());
-    sendValue("HUM", bme.readHumidity());
-    sendValue("PRESS", pr);
-    sendValue("BALT", 44330.0f * (1.0f - powf(pr / p0, 0.1903f)));
-  }
-  if (r0n > 0 && now >= WARMUP_MS) {
-    // Approximate curves from the MICS-6814 datasheet (as used by the Seeed library).
-    // Good for "more/less than before" comparisons, not lab-grade ppm.
-    float rCO = rsCO / (r0CO / r0n), rNO2 = rsNO2 / (r0NO2 / r0n), rNH3 = rsNH3 / (r0NH3 / r0n);
-    sendValue("CO", powf(rCO, -1.179f) * 4.385f);
-    sendValue("NO2", powf(rNO2, 1.007f) / 6.855f);
-    sendValue("NH3", powf(rNH3, -1.67f) / 1.47f);
-  }
+    const uint32_t coMv  = analogReadMilliVolts(PIN_CO);
+    const uint32_t nh3Mv = analogReadMilliVolts(PIN_NH3);
+    const uint32_t no2Mv = analogReadMilliVolts(PIN_NO2);
+
+    printReadings(
+        coRaw, nh3Raw, no2Raw,
+        coMv, nh3Mv, no2Mv
+    );
+
+    // Gas channel values: raw ADC counts.
+    sendNamedValue("GAS_CO", (float)coRaw);
+    sendNamedValue("GAS_NH3", (float)nh3Raw);
+    sendNamedValue("GAS_NO2", (float)no2Raw);
+
+    // Gas channel voltages: millivolts estimated by the ADC.
+    sendNamedValue("CO_MV", (float)coMv);
+    sendNamedValue("NH3_MV", (float)nh3Mv);
+    sendNamedValue("NO2_MV", (float)no2Mv);
+
+    if (bmeOK) {
+        const float pressure =
+            bme.readPressure() / 100.0f;
+        const float temperature =
+            bme.readTemperature();
+        const float humidity =
+            bme.readHumidity();
+
+        Serial.printf(
+            "BME280: P=%.2f hPa, T=%.2f C, RH=%.2f %%\n",
+            pressure, temperature, humidity
+        );
+
+        sendNamedValue("BARO_P", pressure);
+        sendNamedValue("BARO_T", temperature);
+        sendNamedValue("BARO_H", humidity);
+    }
 }

@@ -120,7 +120,7 @@ connectEvents((d) => {
     if (v) newest = Math.max(newest, v[1]);
     const old = !v || (d.now - v[1]) > 5;
     return `<div class="cell" style="${old ? "opacity:.5" : ""}"><div class="label">${lab}</div>
-            <div class="mid">${v ? fmt(v[0], k === "PRESS" ? 1 : 2) : "--"} <span class="small">${unit}</span></div></div>`;
+            <div class="mid">${v ? fmt(v[0], /counts|mV/.test(unit) ? 0 : /hPa/.test(unit) ? 1 : 2) : "--"} <span class="small">${unit}</span></div></div>`;
   }).join("");
   $("sage").textContent = newest ? `updated ${(d.now - newest).toFixed(0)} s ago` : "no data from sensor unit";
 

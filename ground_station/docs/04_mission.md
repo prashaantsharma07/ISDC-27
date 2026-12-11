@@ -5,7 +5,7 @@ it can go straight into the post-mission PPT.
 
 * **Elevation** in ft and cm (same source as the pilot screen), position (WGS84), mode, distance home, battery.
 * **Atmospheric sensor box**: every value the TELEM3 sensor unit sends (temperature,
-  humidity, pressure, BME280 altitude, CO, NO2, NH3; names/units set in `config.json`
+  humidity, pressure, CO, NO2, NH3 as raw counts and mV; names/units set in `config.json`
   `sensors`). Tiles fade if a value is older than 5 s.
 * **Log reading: Zone 1 / Zone 2 / Zone 3 / Site 4** saves the current sensor values with
   time, GPS and height to `flight_data/mission/readings.csv`, and asks the DOWN laptop to save a
