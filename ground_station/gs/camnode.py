@@ -134,7 +134,14 @@ class CamNode:
 
     def _load_objects(self):
         try:
-            namer = vision.ObjectNamer(self.cfg["objects"], self.cfg["_root"])
+            try:
+                namer = vision.ObjectNamer(self.cfg["objects"], self.cfg["_root"])
+            except FileNotFoundError:
+                raise
+            except Exception as e:
+                # GPU init failed: fall back to the CPU for this stage only
+                print("objects: GPU start failed (%s), using CPU" % e)
+                namer = vision.ObjectNamer(dict(self.cfg["objects"], device="cpu"), self.cfg["_root"])
             hz = 10 if namer.device != "cpu" else 5
             self.workers["objects"] = vision.Worker("objects", namer, hz)
             print("objects: YOLO-World on", namer.device, "FP16" if namer.half else "FP32")
