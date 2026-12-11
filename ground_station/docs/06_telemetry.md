@@ -41,6 +41,7 @@ shows them. Names (edit `config.json > sensors` to match whatever your unit send
 | GAS_CO / GAS_NO2 / GAS_NH3 | MICS-6814 channel, raw 12-bit ADC | counts |
 | CO_MV / NO2_MV / NH3_MV | same channels as voltage | mV |
 | BARO_P / BARO_T / BARO_H | BME280 pressure / temperature / humidity | hPa / deg C / % |
+| BALT | worked out by the ground station from BARO_P; 0 at the take-off spot (re-zeroed at arming) | m |
 
 ArduPilot on the Pixhawk 6C: TELEM3 is **SERIAL5**: `SERIAL5_PROTOCOL = 2`,
 `SERIAL5_BAUD = 115` (the firmware runs at 115200), then reboot. The firmware, wiring and a

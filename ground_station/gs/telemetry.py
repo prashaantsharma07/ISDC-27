@@ -73,6 +73,7 @@ class Hub:
         self.statustext = []       # recent [t, severity, text]
         self.prearm = {}           # text -> last time seen
         self.sensors = {}          # name -> [value, t]
+        self.p0 = None             # BME280 reference pressure (hPa) for BALT, re-zeroed at arming
         self.rx_count = 0
         self.last_rx = 0.0
         self.last_hb = 0.0
@@ -307,6 +308,11 @@ class Hub:
                 return
             name = m.name.rstrip("\x00") if isinstance(m.name, str) else m.name.decode(errors="ignore").rstrip("\x00")
             self.sensors[name] = [float(m.value), now]
+            if name == "BARO_P" and m.value > 300:
+                # the sensor unit sends pressure; elevation (BALT) is worked out here
+                if self.p0 is None:
+                    self.p0 = float(m.value)
+                self.sensors["BALT"] = [44330.0 * (1.0 - (float(m.value) / self.p0) ** 0.1903), now]
         # elevation: down rangefinder while it is in range, else baro/EKF height
         rng_ok = s.get("rng_m") is not None and now - s.get("rng_t", 0) < 1.0 and s["rng_m"] < self.rng_max
         if rng_ok:
@@ -324,6 +330,9 @@ class Hub:
 
     def _on_arm(self, now):
         s = self.s
+        bp = self.sensors.get("BARO_P")
+        if bp and now - bp[1] < 5:
+            self.p0 = bp[0]                # BALT = 0 at the take-off spot
         s["arm_t"] = now
         s["takeoff_yaw"] = s["yaw"]
         if s["lat"] is not None and (s["home"] is None or s["fix"] >= 3):

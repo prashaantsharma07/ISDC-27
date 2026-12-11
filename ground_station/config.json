@@ -21,6 +21,7 @@
     "BARO_T":  ["Temperature", "°C"],
     "BARO_H":  ["Humidity", "%"],
     "BARO_P":  ["Pressure", "hPa"],
+    "BALT":    ["BME280 altitude", "m"],
     "GAS_CO":  ["CO (raw)", "counts"],
     "GAS_NO2": ["NO2 (raw)", "counts"],
     "GAS_NH3": ["NH3 (raw)", "counts"],

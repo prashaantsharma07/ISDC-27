@@ -46,6 +46,10 @@
       "Pressure",
       "hPa"
     ],
+    "BALT": [
+      "BME280 altitude",
+      "m"
+    ],
     "GAS_CO": [
       "CO (raw)",
       "counts"
