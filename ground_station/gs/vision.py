@@ -282,6 +282,8 @@ class ObjectNamer:
         if dev == "auto":
             dev = "cuda:0" if torch.cuda.is_available() else "cpu"
         self.device = dev
+        if dev == "cpu":
+            torch.set_num_threads(2)    # keep cores free for the live video
         model = None
         if os.path.exists(baked):
             model = YOLOWorld(baked)

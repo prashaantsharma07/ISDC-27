@@ -8,7 +8,7 @@ function connectEvents(onData) {
   let es = null, last = Date.now();
   function open() {
     if (es) es.close();
-    es = new EventSource("/events?hz=5");
+    es = new EventSource("/events?hz=15");
     es.onmessage = (e) => { last = Date.now(); try { onData(JSON.parse(e.data)); } catch (err) { console.error(err); } };
     es.onerror = () => { es.close(); setTimeout(open, 1000); };
   }

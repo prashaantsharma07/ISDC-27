@@ -27,6 +27,43 @@ def my_ips():
     return ips
 
 
+def buffer_test(cc, dev):
+    """How many old frames does the capture driver hand back after a pause?
+    Each one is a frame of extra delay. Reads that return instantly were queued."""
+    import time
+    import cv2
+    from .video import _backend
+    cap = cv2.VideoCapture(int(dev) if str(dev).isdigit() else dev, _backend(cc.get("backend", "auto")))
+    if cc.get("fourcc"):
+        cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*cc["fourcc"]))
+    w, h = cc.get("capture_size", [1280, 720])
+    cap.set(cv2.CAP_PROP_FRAME_WIDTH, w)
+    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, h)
+    cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+    for _ in range(30):
+        cap.read()
+    res = []
+    for _ in range(3):
+        time.sleep(0.5)
+        n = 0
+        for _ in range(10):
+            t = time.time()
+            cap.read()
+            if time.time() - t < 0.008:
+                n += 1
+            else:
+                break
+        res.append(n)
+    t = time.time()
+    for _ in range(25):
+        cap.read()
+    fps = 25 / (time.time() - t)
+    cap.release()
+    q = max(res)
+    note = "good" if q <= 1 else "driver keeps %d old frames (~%d ms extra); try backend 'msmf' on Windows or another capture size" % (q, q * 1000 / max(fps, 1))
+    return "capture %.0f fps, queued frames after a pause: %d -> %s" % (fps, q, note)
+
+
 def run(cfg):
     bad = 0
     print("Python", sys.version.split()[0], sys.platform)
@@ -72,6 +109,8 @@ def run(cfg):
             print(OK if okc else BAD, "%s camera (device %s):" % (r, dev),
                   "%dx%d" % (img.shape[1], img.shape[0]) if okc else "cannot read - check capture card / device number")
             bad += not okc
+            if okc:
+                print("        ", buffer_test(cc, dev))
     if role in ("down", None):
         oc = cfg["objects"]
         have = os.path.exists(C.path(cfg, oc["model"])) or os.path.exists(C.path(cfg, oc["base_model"]))

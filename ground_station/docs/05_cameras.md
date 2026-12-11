@@ -7,13 +7,24 @@ Keys: **F** full screen on/off, **B** red boxes on/off, **S** save a still (with
 
 ## Latency
 
-Only overlays and a light cleanup run in the video path: about 5-12 ms per frame on a laptop
-CPU, under one PAL frame (40 ms). The capture thread always takes the **newest** frame and
-drops older ones, so delay never builds up. The detectors (red boxes, obstacle, object names)
-run on separate threads on the newest frame; their boxes are at most ~100 ms old and never
-hold the picture back. Most ground-side delay is the AV-to-HDMI converter plus the USB capture
-card (typically 50-100 ms). If you can, a capture card that takes composite (AV) directly
-removes the converter's share.
+What the software adds, per frame (one PAL frame = 40 ms):
+
+| Step | Cost | Notes |
+|---|---|---|
+| capture buffer | 0-80 ms | the capture thread keeps only the newest frame, but some drivers queue frames anyway. `python gs.py check` measures it ("queued frames after a pause"). On Windows try `"backend": "msmf"` vs `"dshow"`. |
+| MJPG decode | ~3-5 ms | if your card offers it, `"capture_size": [720, 576], "fourcc": "YUYV"` skips the JPEG decode and the resize |
+| cleanup (crop, blend, median, temporal) | ~5-10 ms | `denoise.low_latency: true` skips the blend and temporal filter (no frame averaging at all), or set `denoise.temporal` to 0.2 |
+| dropout HOLD | up to 150 ms | only on frames wrecked by RF; shows `HOLD` |
+| overlays + window | ~2-5 ms + one screen refresh | |
+| stream to mission | encoded on its own thread, only while watched, sent immediately (TCP_NODELAY) | the mission corner adds ~30-60 ms in the browser; fly from the camera laptops |
+| detectors | never delay the picture | boxes are hidden if older than 0.3 s (object names 0.5 s); OpenCV/PyTorch limited to 2 threads so they don't starve the video |
+| stills, CSV, recording | background threads | |
+
+Telemetry: ArduPilot is asked for attitude, position, speed and rangefinder at 10 Hz. The pilot
+laptop sends them to the others at 20 Hz, and the pilot/mission screens refresh at 15 Hz.
+
+Most of the remaining ground-side delay is hardware: the AV-to-HDMI converter plus the USB capture
+card (typically 50-100 ms). A capture card that takes composite (AV) directly removes the converter.
 
 ## Live RF-noise cleanup (both cameras)
 
@@ -23,7 +34,7 @@ removes the converter's share.
 4. Motion-adaptive temporal filter: averages noise where the picture is still, passes moving
    areas straight through, so nothing smears. `denoise.temporal` (0..0.8) sets how strong.
 5. Dropout repair: a frame wrecked by an RF burst (snow, torn sync) is replaced with the last
-   clean frame for up to 0.4 s. The status shows `HOLD` while that happens.
+   clean frame for up to 0.15 s. The status shows `HOLD` while that happens.
 
 ## Red boxes: "something on the ground that doesn't match the ground" (both cameras)
 

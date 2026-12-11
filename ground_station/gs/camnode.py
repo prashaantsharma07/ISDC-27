@@ -13,6 +13,7 @@ import json
 import math
 import os
 import queue
+import socket
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -47,11 +48,7 @@ class Recorder:
         d = C.data_dir(cfg, "video")
         stem = os.path.join(d, "%s_%s" % (role, time.strftime("%Y%m%d_%H%M%S")))
         self.path = stem + ".avi"
-        self.vw = cv2.VideoWriter(self.path, cv2.VideoWriter_fourcc(*"MJPG"), fps, size)
-        self.cf = open(stem + "_frames.csv", "w", newline="", encoding="utf-8")
-        self.cw = csv.writer(self.cf)
-        self.cw.writerow(["frame", "t", "alt_m", "alt_src", "lat", "lon", "yaw", "yaw_rel", "roll", "pitch",
-                          "gs", "mode", "armed", "batt_pct", "feed", "held"])
+        self.stem, self.fps = stem, fps
         self.q = queue.Queue(maxsize=50)
         self.n = 0
         self.size = size
@@ -64,6 +61,12 @@ class Recorder:
             pass       # disk too slow: drop a recorded frame, never the live one
 
     def _run(self):
+        # opening the files here keeps the one-off ~100 ms hitch out of the video loop
+        self.vw = cv2.VideoWriter(self.path, cv2.VideoWriter_fourcc(*"MJPG"), self.fps, self.size)
+        self.cf = open(self.stem + "_frames.csv", "w", newline="", encoding="utf-8")
+        self.cw = csv.writer(self.cf)
+        self.cw.writerow(["frame", "t", "alt_m", "alt_src", "lat", "lon", "yaw", "yaw_rel", "roll", "pitch",
+                          "gs", "mode", "armed", "batt_pct", "feed", "held"])
         while True:
             item = self.q.get()
             if item is None:
@@ -87,6 +90,7 @@ class Recorder:
 
 class CamNode:
     def __init__(self, cfg, role):
+        cv2.setNumThreads(2)        # leave CPU for the video loop
         self.cfg, self.role = cfg, role
         self.cc = cfg["cameras"][role]
         self.net = Node(cfg, role, on_msg=self._on_msg)
@@ -102,14 +106,17 @@ class CamNode:
         self.rec_manual = False
         self.disarm_t = None
         self.jpeg = {}                   # name -> latest JPEG bytes for the web stream
-        self.jpeg_lock = threading.Lock()
-        self.stream_clients = 0
+        self.jpeg_lock = threading.Condition()
+        self.clients = {"mission": 0, "local": 0}
+        self.enc_src = {}                # name -> latest raw frame to encode
+        self.enc_event = threading.Event()
         self.latest_clean = None
         self.snap_req = []
         self.fps_out, self._n, self._t0 = 0.0, 0, time.time()
         self.det_dir = C.data_dir(cfg, "detections", role)
         self.det_log = os.path.join(self.det_dir, "detections.csv")
         self.det_seen = {}               # label -> last save time
+        self.io_q = queue.Queue(maxsize=20)
         self.workers = {}
         root = cfg["_root"]
         if self.cc.get("spotter"):
@@ -172,7 +179,7 @@ class CamNode:
 
     def _obstacle(self, img):
         wk = self.workers.get("obstacle")
-        if not wk or not wk.result or time.time() - wk.result_t > 0.6:
+        if not wk or not wk.result or time.time() - wk.result_t > 0.3:
             return
         o = wk.result
         if o.get("level", 0) <= 0:
@@ -189,7 +196,7 @@ class CamNode:
 
     def _red_boxes(self, img):
         wk = self.workers.get("spotter")
-        if not wk or not wk.result or time.time() - wk.result_t > 0.6:
+        if not wk or not wk.result or time.time() - wk.result_t > 0.3:
             return []
         for x, y, bw, bh in wk.result:
             p = 6
@@ -198,7 +205,7 @@ class CamNode:
 
     def _labels(self, img):
         wk = self.workers.get("objects")
-        if not wk or not wk.result or time.time() - wk.result_t > 1.0:
+        if not wk or not wk.result or time.time() - wk.result_t > 0.5:
             return []
         for x, y, bw, bh, name, conf in wk.result:
             cv2.rectangle(img, (x, y), (x + bw, y + bh), CYAN, 2)
@@ -218,11 +225,9 @@ class CamNode:
 
     def _log_detections(self, clean, st, labels):
         """Save one geotagged still per object name at most every 5 s (for the survey slides)."""
-        now = time.time()
         for x, y, bw, bh, name, conf in labels:
-            if conf < 0.3 or now - self.det_seen.get(name, 0) < 5:
+            if conf < 0.3:
                 continue
-            self.det_seen[name] = now
             stem = self._save_still(clean, st, name.replace(" ", "_"))
             new = not os.path.exists(self.det_log)
             with open(self.det_log, "a", newline="", encoding="utf-8") as f:
@@ -252,6 +257,8 @@ class CamNode:
 
     # ------------------------------------------------------------ main loop
     def run(self):
+        threading.Thread(target=self._encoder, daemon=True).start()
+        threading.Thread(target=self._io_worker, daemon=True).start()
         serve_stream(self)
         win = "ISDC %s camera" % self.role.upper()
         self._window(win)
@@ -299,17 +306,26 @@ class CamNode:
             self._status(local)
             cv2.imshow(win, local)
 
+            # streams are encoded on another thread, only if someone is watching.
             # mission stream: down cam gets object names only (no red boxes)
-            if self.stream_clients > 0:
+            if self.clients["mission"] > 0:
                 mis = clean.copy()
-                labels = self._labels(mis) if self.role == "down" else []
-                self._set_jpeg("mission", mis)
-                self._set_jpeg("local", local)
+                if self.role == "down":
+                    self._labels(mis)
+                self.enc_src["mission"] = mis
+                self.enc_event.set()
+            if self.clients["local"] > 0:
+                self.enc_src["local"] = local
+                self.enc_event.set()
             labels = self.workers["objects"].result if "objects" in self.workers and self.workers["objects"].result else []
-            if labels and time.time() - self.workers["objects"].result_t < 1.0:
-                self._log_detections(clean, st, labels)
+            if labels and time.time() - self.workers["objects"].result_t < 0.5:
+                fresh = [l for l in labels if l[5] >= 0.3 and now - self.det_seen.get(l[4], 0) >= 5]
+                for l in fresh:
+                    self.det_seen[l[4]] = now
+                if fresh:
+                    self._io(self._log_detections, clean, st, fresh)
             while self.snap_req:
-                self._save_still(clean, st, self.snap_req.pop(0))
+                self._io(self._save_still, clean, st, self.snap_req.pop(0))
             self._recording(st, clean, now)
 
             self._n += 1
@@ -318,11 +334,34 @@ class CamNode:
             self._keys(cv2.waitKey(1) & 0xFF, win)
             self._health(st)
 
-    def _set_jpeg(self, name, img):
-        ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 80])
-        if ok:
-            with self.jpeg_lock:
-                self.jpeg[name] = buf.tobytes()
+    def _io(self, fn, *args):
+        """Disk writes (stills, CSV) run on a background thread, never in the video loop."""
+        try:
+            self.io_q.put_nowait((fn, args))
+        except queue.Full:
+            pass
+
+    def _io_worker(self):
+        while True:
+            fn, args = self.io_q.get()
+            try:
+                fn(*args)
+            except Exception as e:
+                print("save error:", e)
+
+    def _encoder(self):
+        while True:
+            self.enc_event.wait(0.5)
+            self.enc_event.clear()
+            for name in list(self.enc_src):
+                img = self.enc_src.pop(name, None)
+                if img is None:
+                    continue
+                ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 80])
+                if ok:
+                    with self.jpeg_lock:
+                        self.jpeg[name] = buf.tobytes()
+                        self.jpeg_lock.notify_all()
 
     def _window(self, win):
         cv2.namedWindow(win, cv2.WINDOW_NORMAL)
@@ -381,22 +420,27 @@ def serve_stream(node):
             self.send_header("Cache-Control", "no-store")
             self.send_header("Access-Control-Allow-Origin", "*")
             self.end_headers()
-            node.stream_clients += 1
+            node.clients[name] += 1
+            try:
+                # send each frame the moment it is ready, in ONE write, with Nagle off
+                self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            except OSError:
+                pass
             last = None
             try:
                 while True:
                     with node.jpeg_lock:
+                        node.jpeg_lock.wait_for(lambda: node.jpeg.get(name) is not last, timeout=1.0)
                         jpg = node.jpeg.get(name)
                     if jpg is None or jpg is last:
-                        time.sleep(0.01)
                         continue
                     last = jpg
-                    self.wfile.write(b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n" % len(jpg))
-                    self.wfile.write(jpg + b"\r\n")
+                    self.wfile.write(b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n" % len(jpg)
+                                     + jpg + b"\r\n")
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
                 pass
             finally:
-                node.stream_clients -= 1
+                node.clients[name] -= 1
 
     port = node.cfg["nodes"][node.role]["web_port"]
     srv = ThreadingHTTPServer(("0.0.0.0", port), H)

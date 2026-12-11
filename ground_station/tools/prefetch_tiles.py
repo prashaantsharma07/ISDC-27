@@ -30,8 +30,8 @@ PRESETS = {
     # Thapar Institute campus, Patiala (Wikipedia: 30.3564 N, 76.3625 E)
     "thapar": {"lat": 30.3564, "lon": 76.3625, "radius": 900},
     # ISDC 2027 venue: Dayananda Sagar University, Devarakaggalahalli, Bengaluru South 562112
-    # (looked up by name; check the printed point on a map, then pass --lat/--lon if it is off)
-    "dsu": {"place": "Dayananda Sagar University, Devarakaggalahalli, Karnataka", "radius": 1200},
+    # (OpenStreetMap: DSU, DSU SOE Entrance Rd, Kiranagere, Harohalli taluk, 562112)
+    "dsu": {"lat": 12.659540, "lon": 77.450765, "radius": 1200},
 }
 
 

@@ -56,7 +56,7 @@
     }
   },
 
-  "denoise": {"temporal": 0.45, "median": 3, "deinterlace": true},
+  "denoise": {"temporal": 0.45, "median": 3, "deinterlace": true, "low_latency": false},
 
   "spotter": {"sensitivity": 3.2, "min_area_frac": 0.0006, "max_area_frac": 0.08, "persist_frames": 3},
 

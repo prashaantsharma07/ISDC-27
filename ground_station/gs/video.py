@@ -203,7 +203,7 @@ class Cleaner:
     4. motion-adaptive temporal filter (averages noise where the image is
        still, passes moving parts straight through so nothing smears)
     5. dropout repair: a frame wrecked by RF (snow burst / torn sync) is
-       replaced by the last clean frame for up to 0.4 s
+       replaced by the last clean frame for up to 0.15 s
     """
 
     def __init__(self, cam_cfg, dcfg):
@@ -212,6 +212,10 @@ class Cleaner:
         self.strength = float(dcfg.get("temporal", 0.45))
         self.median = int(dcfg.get("median", 3))
         self.deint = dcfg.get("deinterlace", True)
+        # low_latency: skip the line blend and the temporal filter (no frame averaging at all)
+        self.low_latency = bool(dcfg.get("low_latency", False))
+        if self.low_latency:
+            self.deint, self.strength = False, 0.0
         self.acc = None
         self.prev_gray = None
         self.noise_hist = []
@@ -255,7 +259,7 @@ class Cleaner:
             if rows.max() > 60 and np.median(rows) < 15:
                 bad = True
         self.prev_gray = small
-        if bad and self.last_good is not None and now - self.last_good_t < 0.4:
+        if bad and self.last_good is not None and now - self.last_good_t < 0.15:
             self.held = True
             return self.last_good.copy(), True
         if not bad:
@@ -263,6 +267,9 @@ class Cleaner:
             if len(hist) > 75:
                 del hist[0]
         self.held = False
+        if self.strength <= 0:
+            self.last_good, self.last_good_t = img, now
+            return img, False
         # motion-adaptive temporal recursive filter
         f = img.astype(np.float32)
         if self.acc is None or self.acc.shape != f.shape:

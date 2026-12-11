@@ -51,7 +51,7 @@ python tools/prefetch_tiles.py --preset dsu       # ISDC venue, DSU Devarakaggal
 
 The `dsu` preset looks the campus up by name and prints an OpenStreetMap link to the centre
 point. Open it and check that it is the right campus (DSU has several). If not, pass
-`--lat/--lon` of the flying field instead. ~1-2 km radius at zoom 14-20 is a few thousand tiles. Copy the `tiles/` folder to both
+`--lat/--lon` of the flying field instead. ~1-2 km radius at zoom 14-19 is a few thousand tiles. Copy the `tiles/` folder to both
 laptops if you downloaded it on another computer.
 
 ## 5. Config

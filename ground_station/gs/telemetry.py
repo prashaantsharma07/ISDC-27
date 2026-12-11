@@ -151,7 +151,10 @@ class Hub:
         c = self.conn
         try:
             c.mav.request_data_stream_send(self.sysid, 1, mavutil.mavlink.MAV_DATA_STREAM_ALL, 5, 1)
-            for msg_id, hz in ((242, 0.5), (147, 1), (132, 5), (173, 5), (251, 2)):  # HOME, BATTERY, DISTANCE_SENSOR, RANGEFINDER, NAMED_VALUE_FLOAT
+            # the pilot-critical ones faster: ATTITUDE, GLOBAL_POSITION_INT, VFR_HUD, rangefinders at 10 Hz
+            # (~1.3 kB/s of the ~5.7 kB/s a 57600 baud link carries)
+            for msg_id, hz in ((30, 10), (33, 10), (74, 10), (132, 10), (173, 10),
+                               (242, 0.5), (147, 1), (251, 2)):  # HOME, BATTERY, NAMED_VALUE_FLOAT
                 c.mav.command_long_send(self.sysid, 1, mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL, 0,
                                         msg_id, int(1e6 / hz), 0, 0, 0, 0, 0)
         except Exception:
@@ -390,10 +393,10 @@ class Hub:
                 self.net.broadcast({"k": "state", "from": "pilot", "state": snap})
                 self.net.health = {"telem": "ok" if not ("TELEMETRY LOST" in snap["warnings"]) else "lost",
                                    "link": self.dev, "armed": snap["armed"]}
-            if self.flight and n % 2 == 0:
+            if self.flight and n % 4 == 0:
                 self.flight.row(snap)
             n += 1
-            time.sleep(0.1)
+            time.sleep(0.05)            # 20 Hz to the other laptops
 
     def stop(self):
         self._stop = True
