@@ -4,7 +4,15 @@
 drone and simulated PAL cameras (noise, snow bursts, torn frames, a short "freeze" every minute
 if `SIM_FREEZE=1` is set, to test the auto-restart).
 
-Open five terminals in the folder:
+One command does all of it (Ubuntu; the **Ground Station** dock icon runs the same):
+
+```
+./setup.sh rehearsal       # once, online
+./run_rehearsal.sh         # start; again = reopen the screens
+./run_rehearsal.sh stop
+```
+
+Or by hand, in five terminals in the folder:
 
 ```
 python gs.py sim-drone --config config_local.json

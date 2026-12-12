@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vision</title>
+<style>
+  :root { --bg: #0A0A0F; --panel: rgba(18, 14, 26, .94); --line: #2a2236; --purple: #9D2EF7; --snow: #FFFAFA; --dim: #a59bb5; --w: 300px; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; color: var(--snow); font: 14px/1.4 system-ui, sans-serif; overflow: hidden; }
+  /* the feed only ever uses the space the panel leaves free: the panel never covers the picture */
+  #stage { position: fixed; inset: 0 0 0 0; display: grid; place-items: center; transition: right .2s ease; }
+  body.open #stage { right: var(--w); }
+  #feed { max-width: 100%; max-height: 100%; width: 100%; height: 100%; object-fit: contain; display: block; }
+  #hud { position: fixed; top: 10px; left: 10px; padding: 4px 10px; border-radius: 6px; background: rgba(10, 10, 15, .6);
+         font: 12px/1.6 ui-monospace, monospace; pointer-events: none; transition: opacity .3s; white-space: nowrap; }
+  #hud .dot { color: #2ecc71; } #hud.bad .dot { color: #e74c3c; }
+  body.nohud #hud { opacity: 0; }
+  #msg { position: fixed; inset: 0; display: none; place-items: center; color: var(--dim); font-size: 18px; pointer-events: none; }
+  #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity .25s; }
+  #toast { position: fixed; bottom: 16px; left: 16px; padding: 8px 14px; border-radius: 6px; background: var(--panel); border: 1px solid var(--purple);
+           opacity: 0; transition: opacity .3s; pointer-events: none; }
+  #tab { position: fixed; top: 50%; right: 0; transform: translateY(-50%); width: 26px; height: 72px; border: 1px solid var(--line); border-right: 0;
+         border-radius: 8px 0 0 8px; background: var(--panel); color: var(--snow); cursor: pointer; font-size: 16px; transition: right .2s ease; z-index: 3; }
+  body.open #tab { right: var(--w); }
+  #panel { position: fixed; top: 0; right: 0; bottom: 0; width: var(--w); transform: translateX(100%); transition: transform .2s ease;
+           background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; padding: 14px 16px 24px; z-index: 2; }
+  body.open #panel { transform: none; }
+  h1 { font-size: 16px; margin: 0 0 2px; } .sub { color: var(--dim); font-size: 12px; word-break: break-all; }
+  h2 { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); margin: 18px 0 6px; }
+  button { font: inherit; color: var(--snow); background: #1c1626; border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; cursor: pointer; }
+  button:hover { border-color: var(--purple); } button:focus-visible, input:focus-visible { outline: 2px solid var(--purple); outline-offset: 1px; }
+  button.on { background: var(--purple); border-color: var(--purple); }
+  .big { width: 100%; padding: 10px; font-weight: 600; }
+  .seg { display: flex; flex-wrap: wrap; gap: 4px; } .seg button { flex: 1 1 auto; padding: 6px 4px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .row { display: flex; gap: 6px; align-items: center; } .row > * { flex: 1; }
+  input[type=range] { width: 100%; accent-color: var(--purple); }
+  .note { color: var(--dim); font-size: 12px; margin-top: 4px; } .err { color: #ff8a80; }
+  kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
+  .keys { color: var(--dim); font-size: 12px; line-height: 1.9; }
+  a { color: var(--snow); }
+</style>
+</head>
+<body class="open">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="lut" color-interpolation-filters="sRGB">
+    <feColorMatrix id="lutsat" type="saturate" values="1"/>
+    <feComponentTransfer><feFuncR id="lutr" type="table"/><feFuncG id="lutg" type="table"/><feFuncB id="lutb" type="table"/></feComponentTransfer>
+  </filter>
+</svg>
+<div id="stage"><img id="feed" alt="camera feed"></div>
+<div id="msg"></div>
+<div id="hud"><span class="dot">●</span> <span id="hudtext">connecting…</span></div>
+<div id="flash"></div>
+<div id="toast" role="status"></div>
+<button id="tab" title="Controls (Tab)" aria-label="Show or hide controls">⚙</button>
+
+<aside id="panel" aria-label="Controls">
+  <h1 id="title">Camera</h1>
+  <div class="sub" id="share"></div>
+
+  <h2>Capture</h2>
+  <button class="big on" id="shot" title="S">📷 Screenshot</button>
+  <div class="row" style="margin-top:6px"><button id="fs" title="F">⛶ Full screen</button><button id="hudbtn" title="I">Info</button></div>
+
+  <h2>AI on the feed</h2>
+  <div class="seg" id="mode">
+    <button data-v="yolo">YOLO</button><button data-v="motion">Motion</button><button data-v="edges">Edges</button><button data-v="off">Off</button>
+  </div>
+  <div class="note" id="modenote">YOLO = objects · Motion / Edges = OpenCV · Off = camera only</div>
+
+  <h2>Colour (LUT)</h2>
+  <div class="grid" id="luts"></div>
+  <label class="note" for="amt">Strength <span id="amtv">100%</span></label>
+  <input type="range" id="amt" min="0" max="100" value="100">
+
+  <h2>Orientation</h2>
+  <div class="row"><button id="flipx" title="H">⇋ Mirror</button><button id="flipy" title="V">⇵ Upside down</button></div>
+
+  <h2>Size (speed)</h2>
+  <div class="seg" id="size">
+    <button data-v="full">Full</button><button data-v="1080">1080</button><button data-v="720">720</button><button data-v="480">480</button><button data-v="360">360</button>
+  </div>
+  <div class="note">Smaller = less to send and decode: use 480 or 360 if the picture stutters on Wi-Fi. Applies to everyone watching this camera.</div>
+
+  <h2>Keys</h2>
+  <div class="keys"><kbd>S</kbd> screenshot · <kbd>F</kbd> full screen · <kbd>Tab</kbd> controls<br>
+    <kbd>H</kbd> mirror · <kbd>V</kbd> upside down · <kbd>I</kbd> info · <kbd>A</kbd> next AI mode</div>
+  <p><a href="/">← All cameras</a></p>
+</aside>
+
+<script>
+const $ = id => document.getElementById(id);
+const id = decodeURIComponent(location.pathname.split("/")[2] || "");
+const key = "vision:" + id;
+const S = Object.assign({ lut: "natural", amt: 100, flipx: false, flipy: false, open: true, hud: true }, JSON.parse(localStorage.getItem(key) || "{}"));
+const save = () => localStorage.setItem(key, JSON.stringify(S));
+let feed = null;
+
+// ---------- LUT presets: per-channel curves on 0..1 plus saturation (all applied on the GPU by the SVG filter)
+const id1 = x => x, pow = g => x => Math.pow(x, g);
+const smooth = k => x => x + k * (x * x * (3 - 2 * x) - x);           // S-curve, k = strength
+const levels = (lo, hi, f = id1) => x => f(Math.min(1, Math.max(0, (x - lo) / (hi - lo))));
+const LUTS = {
+  natural:  { name: "Natural",       sat: 1,    c: [id1, id1, id1] },
+  punchy:   { name: "Punchy",        sat: 1.35, c: [smooth(.7), smooth(.7), smooth(.7)] },
+  shadows:  { name: "Lift shadows",  sat: 1.1,  c: [pow(.65), pow(.65), pow(.65)] },
+  haze:     { name: "Cut haze",      sat: 1.3,  c: [levels(.12, .96, smooth(.4)), levels(.12, .96, smooth(.4)), levels(.12, .96, smooth(.4))] },
+  mars:     { name: "Mars dust",     sat: 1.15, c: [levels(.05, 1, pow(1.18)), levels(.05, 1, pow(.97)), levels(.03, .92, pow(.85))] },
+  warm:     { name: "Warm",          sat: 1.05, c: [pow(.88), id1, pow(1.15)] },
+  cool:     { name: "Cool",          sat: 1.05, c: [pow(1.12), id1, pow(.88)] },
+  night:    { name: "Night green",   sat: 0,    c: [x => .25 * Math.pow(x, .6), pow(.6), x => .2 * Math.pow(x, .6)] },
+  mono:     { name: "Mono contrast", sat: 0,    c: [smooth(.8), smooth(.8), smooth(.8)] },
+};
+function applyLut() {
+  const L = LUTS[S.lut] || LUTS.natural, t = S.amt / 100, N = 33;
+  ["lutr", "lutg", "lutb"].forEach((fid, ch) => {
+    const v = [];
+    for (let i = 0; i < N; i++) { const x = i / (N - 1); v.push((x + t * (L.c[ch](x) - x)).toFixed(4)); }
+    $(fid).setAttribute("tableValues", v.join(" "));
+  });
+  $("lutsat").setAttribute("values", (1 + t * (L.sat - 1)).toFixed(3));
+  const active = S.lut !== "natural" && t > 0;
+  $("feed").style.filter = active ? "url(#lut)" : "none";
+  document.querySelectorAll("#luts button").forEach(b => b.classList.toggle("on", b.dataset.v === S.lut));
+  $("amtv").textContent = S.amt + "%";
+  return active;
+}
+$("luts").innerHTML = Object.entries(LUTS).map(([k, L]) => `<button data-v="${k}">${L.name}</button>`).join("");
+$("luts").onclick = e => { if (e.target.dataset.v) { S.lut = e.target.dataset.v; applyLut(); save(); } };
+$("amt").value = S.amt;
+$("amt").oninput = e => { S.amt = +e.target.value; applyLut(); save(); };
+
+// ---------- orientation (client side: free, per viewer)
+function applyFlip() {
+  $("feed").style.transform = `scale(${S.flipx ? -1 : 1}, ${S.flipy ? -1 : 1})`;
+  $("flipx").classList.toggle("on", S.flipx); $("flipy").classList.toggle("on", S.flipy);
+}
+$("flipx").onclick = () => { S.flipx = !S.flipx; applyFlip(); save(); };
+$("flipy").onclick = () => { S.flipy = !S.flipy; applyFlip(); save(); };
+
+// ---------- panel, info, full screen
+function applyPanel() { document.body.classList.toggle("open", S.open); document.body.classList.toggle("nohud", !S.hud); $("hudbtn").classList.toggle("on", S.hud); }
+$("tab").onclick = () => { S.open = !S.open; applyPanel(); save(); };
+$("hudbtn").onclick = () => { S.hud = !S.hud; applyPanel(); save(); };
+const fullscreen = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
+$("fs").onclick = fullscreen;
+$("stage").ondblclick = fullscreen;
+
+// ---------- server settings (AI mode, size): shared by everyone watching this camera
+async function setFeed(obj) {
+  const r = await fetch("/api/feed/" + encodeURIComponent(id), { method: "POST", body: JSON.stringify(obj) });
+  if (r.ok) show(await r.json());
+}
+$("mode").onclick = e => e.target.dataset.v && setFeed({ mode: e.target.dataset.v });
+$("size").onclick = e => e.target.dataset.v && setFeed({ size: e.target.dataset.v });
+
+// ---------- screenshot: full-resolution frame from the server, with this viewer's colour and flips; the video keeps running
+function toast(t) { $("toast").textContent = t; $("toast").style.opacity = 1; clearTimeout(toast.t); toast.t = setTimeout(() => $("toast").style.opacity = 0, 2500); }
+async function screenshot() {
+  $("flash").style.transition = "none"; $("flash").style.opacity = .5;
+  requestAnimationFrame(() => { $("flash").style.transition = "opacity .25s"; $("flash").style.opacity = 0; });
+  try {
+    const r = await fetch(`/cam/${encodeURIComponent(id)}/snapshot.jpg?t=${Date.now()}`);
+    if (!r.ok) throw new Error("no picture yet");
+    const bmp = await createImageBitmap(await r.blob());
+    const c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height;
+    const ctx = c.getContext("2d");
+    if (applyLut()) ctx.filter = "url(#lut)";
+    ctx.translate(S.flipx ? c.width : 0, S.flipy ? c.height : 0);
+    ctx.scale(S.flipx ? -1 : 1, S.flipy ? -1 : 1);
+    ctx.drawImage(bmp, 0, 0);
+    const blob = await new Promise(res => c.toBlob(res, "image/jpeg", .95));
+    const name = `${id}_${new Date().toISOString().slice(0, 19).replace("T", "_").replace(/:/g, "-")}.jpg`;
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    toast("Saved " + name);
+  } catch (e) { toast("Screenshot failed: " + e.message); }
+}
+$("shot").onclick = screenshot;
+
+// ---------- keys
+addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.target.tagName === "INPUT") return;
+  const k = e.key.toLowerCase();
+  if (k === "s") screenshot();
+  else if (k === "f") fullscreen();
+  else if (k === "tab") { e.preventDefault(); $("tab").click(); }
+  else if (k === "h") $("flipx").click();
+  else if (k === "v") $("flipy").click();
+  else if (k === "i") $("hudbtn").click();
+  else if (k === "a" && feed) { const m = ["yolo", "motion", "edges", "off"]; setFeed({ mode: m[(m.indexOf(feed.mode) + 1) % 4] }); }
+});
+
+// ---------- stream + status
+const streamUrl = () => `/cam/${encodeURIComponent(id)}/stream.mjpg?t=${Date.now()}`;
+$("feed").onerror = () => setTimeout(() => { $("feed").src = streamUrl(); }, 1000);   // server restarted: reconnect
+function show(f) {
+  feed = f;
+  document.querySelectorAll("#mode button").forEach(b => b.classList.toggle("on", b.dataset.v === f.mode));
+  document.querySelectorAll("#size button").forEach(b => b.classList.toggle("on", b.dataset.v === f.size));
+  $("modenote").innerHTML = f.error ? `<span class="err">${f.error.replace(/</g, "&lt;")}</span>` : "YOLO = objects · Motion / Edges = OpenCV · Off = camera only";
+}
+async function poll() {
+  try {
+    const st = await (await fetch("/api/state")).json();
+    const f = st.feeds.find(x => x.id === id);
+    if (!f) {
+      $("msg").style.display = "grid"; $("msg").textContent = `Camera "${id}" is not running. Start it from the camera list (← All cameras).`;
+      $("hud").classList.add("bad"); $("hudtext").textContent = "not running";
+    } else {
+      $("msg").style.display = f.connected ? "none" : "grid"; $("msg").textContent = "Waiting for the camera…";
+      document.title = "Vision · " + f.id; $("title").textContent = f.name;
+      const here = st.urls[0] ? st.urls[0] + "/cam/" + id : location.href;
+      $("share").textContent = "Other laptops: " + here;
+      $("hud").classList.toggle("bad", !f.connected);
+      const ai = f.mode === "off" ? "camera only" : f.mode === "edges" ? "edges" : `${f.mode} ${f.ai_ms} ms · ${f.info || "…"}`;
+      $("hudtext").textContent = `${f.id} · ${f.out_fps.toFixed(0)} fps (camera ${f.cam_fps.toFixed(0)}) · ${f.res[0]}×${f.res[1]} · ${ai} · ${f.clients} watching`;
+      show(f);
+    }
+  } catch (e) { $("hud").classList.add("bad"); $("hudtext").textContent = "Vision not reachable"; }
+  setTimeout(poll, 1000);
+}
+applyLut(); applyFlip(); applyPanel();
+$("feed").src = streamUrl();
+poll();
+</script>
+</body>
+</html>

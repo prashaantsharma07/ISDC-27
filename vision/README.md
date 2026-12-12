@@ -16,15 +16,39 @@ telemetry, the map or the controls. If it stops, panel 2 just shows "Connecting�
 ## Use
 
 ```bash
-./setup.sh            # once (~1.6 GB: CPU PyTorch + Ultralytics + OpenCV)
-./run_vision.sh       # YOLO on Camera 1's URL from Telemetry
+./setup.sh            # once, online (~1.6 GB: CPU PyTorch + Ultralytics + OpenCV + the YOLO model)
+./run_vision.sh       # or click "Vision (YOLO)" on the dock
 ```
 
-Then in Telemetry press **Cameras**; panel 2 already points at `http://127.0.0.1:8090/stream.mjpg`.
+1. The browser opens the **camera picker**: every camera on this laptop with a live thumbnail, plus a box
+   for a network stream (RTSP / UDP / HTTP). Start one **with YOLO** or **camera only**. You can run several.
+2. Each camera gets its own full-screen page, e.g. `http://<laptop-IP>:8090/cam/video2`. Any laptop on the
+   same network can open it (the picker shows the address). Many viewers per camera are fine.
+3. The control panel slides in from the right and **shrinks the picture instead of covering it**
+   (`Tab` hides it):
+
+| Control | What it does | Who it affects |
+|---|---|---|
+| Screenshot (`S`) | full-resolution frame from the camera, with your colour + flips, downloaded at once; the video keeps running | you |
+| AI: YOLO / Motion / Edges / Off (`A`) | objects (YOLO), moving things or edge view (OpenCV), or camera only | everyone on this camera |
+| Colour (LUT) + strength | Natural, Punchy, Lift shadows, Cut haze, Mars dust, Warm, Cool, Night green, Mono, done by the browser's GPU | you |
+| Mirror (`H`) / Upside down (`V`) | flips the picture | you |
+| Size: Full / 1080 / 720 / 480 / 360 | smaller = less to send and decode, for slow Wi-Fi or a weak laptop | everyone on this camera |
+| Full screen (`F`, or double-click) | | you |
+
+**Frame rate.** Video and AI run separately: the stream follows the camera (up to 30 fps) and draws the newest
+boxes the detector has finished. A slow detector makes the boxes trail by a frame or two, but it never slows
+the picture (measured: 30 fps out with a 60 ms detector). A camera that gives only 15 fps (dim light)
+still gives 15.
+
+Telemetry's camera panel 2 default (`http://127.0.0.1:8090/stream.mjpg`) shows the first running camera.
+Starting, stopping and quitting cameras only works on the laptop running Vision; viewers on other laptops can
+change AI and size. Log when started from the dock: `~/.cache/teammars-vision.log`.
 
 Notes
-- **USB capture adapters** (FPV receiver / HDMI grabber): use the device number, e.g. `./run_vision.sh --source 2` for
-  `/dev/video2`. A USB device can only be opened by one program — let the helper have it and watch panel 2.
+- **USB capture adapters** (FPV receiver / HDMI grabber): pick it in the camera picker (or `./run_vision.sh --source 2` for
+  `/dev/video2`). A USB device can only be opened by one program — let the helper have it and watch panel 2.
 - Best with **RTSP** cameras (several viewers can share one stream). A UDP stream can only be received by one
   program: give the helper the camera and use panel 2 for the picture.
-- The YOLO model `yolo11n.pt` (~5 MB) downloads automatically on first run.
+- The YOLO model `yolo11n.pt` (~5 MB) is downloaded by `setup.sh`, so Vision works offline.
+- No picture on other laptops? The Ubuntu firewall may be on: `sudo ufw allow 8090/tcp`.
