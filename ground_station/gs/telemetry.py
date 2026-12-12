@@ -54,7 +54,27 @@ def find_radio():
     # skip the Pixhawk's own USB (3D Robotics/ArduPilot VIDs) so a plugged-in
     # flight controller is not mistaken for the radio
     known = known or [p for p in usb if p.vid not in (0x26AC, 0x1209, 0x2DAE, 0x3162)]
+    # no radio: the Pixhawk's own USB cable also carries MAVLink (bench testing)
+    known = known or [p for p in usb if p.vid in (0x26AC, 0x1209, 0x2DAE, 0x3162)]
     return known[0].device if known else None
+
+
+def port_users(dev):
+    """Names of other programs that have this serial port open (Linux; e.g. QGC auto-connected to it)."""
+    try:
+        real, me = os.path.realpath(dev), os.getpid()
+        pids = [p for p in os.listdir("/proc") if p.isdigit() and int(p) != me]
+    except OSError:
+        return []
+    names = set()
+    for pid in pids:
+        try:
+            if any(os.path.realpath("/proc/%s/fd/%s" % (pid, fd)) == real for fd in os.listdir("/proc/%s/fd" % pid)):
+                with open("/proc/%s/comm" % pid) as f:
+                    names.add(f.read().strip())
+        except OSError:
+            continue
+    return sorted(names)
 
 
 class Hub:
@@ -75,6 +95,8 @@ class Hub:
         self.sensors = {}          # name -> [value, t]
         self.p0 = None             # BME280 reference pressure (hPa) for BALT, re-zeroed at arming
         self.rx_count = 0
+        self.bad_count = 0
+        self.hb_seen = set()       # (sysid, compid) of every vehicle heartbeat, to explain a sysid mismatch
         self.last_rx = 0.0
         self.last_hb = 0.0
         self.qgc = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -133,6 +155,7 @@ class Hub:
         if dev == "auto":
             dev = find_radio()
             if not dev:
+                self.s["link_err"] = "no radio found: plug in the 433 MHz USB radio (or the Pixhawk USB cable)"
                 return False
         try:
             if dev.startswith(("udp", "tcp")):
@@ -164,7 +187,8 @@ class Hub:
     def run(self):
         threading.Thread(target=self._uplink, daemon=True).start()
         threading.Thread(target=self._publisher, daemon=True).start()
-        last_req = last_gcs_hb = 0.0
+        last_req = last_gcs_hb = last_diag = 0.0
+        seen = (0, 0)
         while not self._stop:
             if self.conn is None:
                 if not self._open():
@@ -189,6 +213,8 @@ class Hub:
                 if m.get_type() != "BAD_DATA":
                     with self.lock:
                         self._update(m, now)
+                else:
+                    self.bad_count += 1
             if now - last_gcs_hb > 1.0:
                 last_gcs_hb = now
                 try:
@@ -196,6 +222,9 @@ class Hub:
                                                  mavutil.mavlink.MAV_AUTOPILOT_INVALID, 0, 0, 0)
                 except Exception:
                     pass
+            if now - last_diag > 5.0:
+                self.s["link_err"] = self._diagnose(now, self.rx_count - seen[0], self.bad_count - seen[1])
+                last_diag, seen = now, (self.rx_count, self.bad_count)
             if now - last_req > 10.0 and self.last_hb and now - self.last_hb < 3:
                 last_req = now
                 self._request_streams()
@@ -205,6 +234,25 @@ class Hub:
                     print("telemetry: device gone, reopening")
                     self.conn = None
                     self.last_rx = 0
+
+    def _diagnose(self, now, good, bad):
+        """Why the pilot sees no data, in words for the screen (None while heartbeats arrive)."""
+        if self.last_hb and now - self.last_hb < 3:
+            return None
+        serial = not str(self.dev).startswith(("udp", "tcp"))
+        users = port_users(self.dev) if serial else []
+        if users:
+            return "%s also has %s open: close it, or turn off its serial auto-connect (it gets the data over UDP 14550)" % (
+                ", ".join(users), self.dev)
+        if bad > 10 and bad > good:
+            return "garbled data on %s: wrong baud (config %s; ArduPilot SERIAL1_BAUD 57 = 57600)?" % (
+                self.dev, self.cfg["telemetry"].get("baud", 57600))
+        others = sorted(sid for sid, comp in self.hb_seen if sid != self.sysid)
+        if others:
+            return "heartbeat from system %s but config.json autopilot_sysid is %d" % (others[0], self.sysid)
+        if good == 0:
+            return "no data on %s: drone powered? radios paired (both LEDs solid green)?" % self.dev
+        return "data on %s but no heartbeat from the autopilot" % self.dev
 
     def _forward(self, m, now):
         buf = m.get_msgbuf()
@@ -243,6 +291,8 @@ class Hub:
         self.rx_count += 1
         self.last_rx = now
         if typ == "HEARTBEAT":
+            if m.type != mavutil.mavlink.MAV_TYPE_GCS and m.autopilot != mavutil.mavlink.MAV_AUTOPILOT_INVALID:
+                self.hb_seen.add((src_sys, src_comp))
             if src_sys != self.sysid or src_comp != 1 or m.type == mavutil.mavlink.MAV_TYPE_GCS:
                 return
             self.last_hb = now
@@ -379,10 +429,11 @@ class Hub:
 
     def warnings(self, s):
         w = []
+        why = (": " + s["link_err"]) if s.get("link_err") else ""
         if s["telem_age"] is None or s["telem_age"] > 3:
-            w.append("TELEMETRY LOST")
+            w.append("TELEMETRY LOST" + why)
         elif s["hb_age"] is None or s["hb_age"] > 3:
-            w.append("NO HEARTBEAT")
+            w.append("NO HEARTBEAT" + why)
         if s["fix"] < 3:
             w.append("NO GPS FIX" if s["fix"] < 2 else "GPS 2D ONLY")
         if s["batt_pct"] is not None and s["batt_pct"] < 25:

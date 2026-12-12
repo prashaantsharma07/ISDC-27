@@ -22,6 +22,16 @@ The hub forwards everything to UDP 14550 on the pilot laptop. QGC connects autom
 hub to the drone. To also run QGC on the mission laptop, add `"192.168.50.2:14550"` to
 `telemetry.qgc_forward`.
 
+## No data on the pilot screen?
+
+The red warning says why (radio not found, another program has the port open, garbled data,
+wrong system ID, no data at all). To test the link on its own, stop the Pilot role and close
+QGC/Telemetry, then:
+
+```
+.venv/bin/python tools/link_test.py                 # or: tools/link_test.py /dev/ttyUSB0 57600
+```
+
 ### About modifying QGC
 
 QGC itself was not modified. Its Fly view can't show free markers, yaw relative to takeoff, or
