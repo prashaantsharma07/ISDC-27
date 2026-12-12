@@ -399,10 +399,12 @@ class CamNode:
 
     def _keys(self, key, win):
         try:
-            if cv2.getWindowProperty(win, cv2.WND_PROP_VISIBLE) < 1:
-                self._window(win)          # closed by accident: bring it back
+            closed = cv2.getWindowProperty(win, cv2.WND_PROP_VISIBLE) < 1
         except cv2.error:
-            self._window(win)
+            closed = True
+        if closed:
+            print("window closed: stopping", self.role)
+            os._exit(10)   # = gs.py STOPPED_BY_USER, the supervisor does not restart it
         if key == ord("f"):
             self.full = not self.full
             cv2.setWindowProperty(win, cv2.WND_PROP_FULLSCREEN,

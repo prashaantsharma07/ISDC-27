@@ -2,7 +2,7 @@
 # One-command setup of a ground-station laptop (Ubuntu). Run it ONCE, ONLINE, at home:
 #
 #   ./setup.sh pilot|mission|front|down
-#   ./setup.sh rehearsal     # all four roles on this one computer (config_local.json), no start at login
+#   ./setup.sh all           # everything every role needs, no start at login: pick the role from the menu (run_gs.sh)
 #
 # It does everything in docs/02_install.md for that role, then runs the self-check:
 #   1. Python virtual environment (.venv) + the packages that role needs
@@ -15,7 +15,7 @@
 # automatically every time the ground station starts.
 set -euo pipefail
 ROLE="${1:-}"
-case "$ROLE" in pilot|mission|front|down|rehearsal) ;; *) echo "usage: $0 pilot|mission|front|down|rehearsal"; exit 1 ;; esac
+case "$ROLE" in pilot|mission|front|down|all) ;; *) echo "usage: $0 pilot|mission|front|down|all"; exit 1 ;; esac
 cd "$(dirname "$0")"
 GS="$(pwd)"
 step() { echo; echo "==== $* ===="; }
@@ -27,7 +27,7 @@ PY="$GS/.venv/bin/python"
 "$PY" -m pip install -q --upgrade pip
 "$PY" -m pip install -q numpy opencv-python psutil pymavlink pyserial pandas mss
 
-if [ "$ROLE" = front ] || [ "$ROLE" = down ] || [ "$ROLE" = rehearsal ]; then
+if [ "$ROLE" = front ] || [ "$ROLE" = down ] || [ "$ROLE" = all ]; then
   step "2. PyTorch"
   GPU=""
   if command -v nvidia-smi >/dev/null && nvidia-smi -L >/dev/null 2>&1; then
@@ -50,24 +50,24 @@ if [ "$ROLE" = front ] || [ "$ROLE" = down ] || [ "$ROLE" = rehearsal ]; then
   "$PY" -m pip install -q -r requirements.txt
 
   step "3. AI models"
-  if [ "$ROLE" = down ] || [ "$ROLE" = rehearsal ] || "$PY" -c "import sys; sys.path.insert(0,'.'); from gs.gpu import torch_device; sys.exit(0 if torch_device() not in (None,'cpu') else 1)"; then
+  if [ "$ROLE" = down ] || [ "$ROLE" = all ] || "$PY" -c "import sys; sys.path.insert(0,'.'); from gs.gpu import torch_device; sys.exit(0 if torch_device() not in (None,'cpu') else 1)"; then
     "$PY" tools/download_models.py
   else
     echo "FRONT without a GPU: no model needed (flow-based obstacle warning)"
   fi
 fi
 
-if [ "$ROLE" = pilot ] || [ "$ROLE" = mission ] || [ "$ROLE" = rehearsal ]; then
+if [ "$ROLE" = pilot ] || [ "$ROLE" = mission ] || [ "$ROLE" = all ]; then
   step "4. Offline map tiles"
   "$PY" tools/prefetch_tiles.py --preset thapar | grep -vE '^  [0-9]+/' || echo "tiles: Thapar download had errors, run setup again later"
   "$PY" tools/prefetch_tiles.py --preset dsu | grep -vE '^  [0-9]+/' || echo "tiles: DSU download had errors, run setup again later"
 fi
 
-if [ "$ROLE" = rehearsal ]; then
-  step "6. Self-check (rehearsal)"
-  "$PY" gs.py check --config config_local.json || true
+if [ "$ROLE" = all ]; then
+  step "6. Self-check"
+  "$PY" gs.py check || true
   echo
-  echo "Setup finished for rehearsal. Start with:  ./run_rehearsal.sh   (stop: ./run_rehearsal.sh stop)"
+  echo "Setup finished. Pick the role to run with:  ./run_gs.sh   (or the Ground Station dock icon)"
   exit 0
 fi
 

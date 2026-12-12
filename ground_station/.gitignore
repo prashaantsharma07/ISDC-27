@@ -2,7 +2,6 @@ __pycache__/
 *.pyc
 .venv/
 flight_data/
-flight_data_sim/
 models/*.pt
 models/depth_anything_v2_small/
 tiles/*/

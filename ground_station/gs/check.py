@@ -120,9 +120,6 @@ def run(cfg, role_hint=None, startup=False):
             from .video import _backend
             cc = cfg["cameras"][r]
             dev = cc["device"]
-            if dev == "sim":
-                print(OK, r, "camera: simulated")
-                continue
             cap = cv2.VideoCapture(int(dev) if str(dev).isdigit() else dev, _backend(cc.get("backend", "auto")))
             okc, img = cap.read() if cap.isOpened() else (False, None)
             cap.release()

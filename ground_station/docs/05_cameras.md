@@ -3,7 +3,7 @@
 `python gs.py front` / `python gs.py down`. The video opens full screen.
 
 Keys: **F** full screen on/off, **B** red boxes on/off, **S** save a still (with GPS/height),
-**R** start/stop recording by hand. Closing the window by accident just reopens it.
+**R** start/stop recording by hand. Closing the window stops this camera role (start it again from the Ground Station menu).
 
 ## Latency
 

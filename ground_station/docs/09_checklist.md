@@ -5,7 +5,6 @@ Day before (online, at home)
 - [ ] `tools/prefetch_tiles.py` for the venue field; tiles on PILOT and MISSION
 - [ ] `tools/download_models.py` on DOWN (and `--depth` on FRONT if it has a GPU)
 - [ ] Sync laptop clocks to the internet
-- [ ] Rehearse once with `config_local.json`
 
 At the base station
 - [ ] Switch + 4 cables, all laptops on mains, Wi-Fi off

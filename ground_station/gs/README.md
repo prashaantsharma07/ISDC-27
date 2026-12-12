@@ -10,7 +10,6 @@
 | `vision.py` | red-box spotter, obstacle warning, object names (YOLO-World), background workers |
 | `camnode.py` | front/down camera laptop: display, overlays, stream to mission, recording, stills |
 | `flightlog.py` | post-flight: load .tlog/.bin/.ulg/.csv, HUD drawing |
-| `sim.py` | fake drone and fake PAL cameras for rehearsal |
 | `check.py` | `python gs.py check` self-test |
 
 `gs.py` runs each role under a supervisor that restarts it if it exits or its heartbeat file goes stale.

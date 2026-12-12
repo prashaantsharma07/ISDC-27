@@ -1,7 +1,7 @@
 #!/bin/bash
 # Laptop install / update of the TeamMARS apps. Safe to run again; it keeps your settings.
 #   bash install_apps.sh [path-to-ISDC-27-clone]
-# Telemetry v3.0 (fixed start-up), Vision (YOLO) camera server, Ground Station (rehearsal) + dock icons.
+# Telemetry v3.0 (fixed start-up), Vision (YOLO) camera server, Ground Station (role menu) + dock icons.
 set -euo pipefail
 REPO="${1:-$HOME/ISDC-27}"
 BRANCH="${BRANCH:-claude/vigilant-cannon-4z5gfr}"   # change to main once this branch is merged
@@ -44,8 +44,9 @@ ln -sfn "$V" "$HOME/TeamMARS-vision"
 pkill -f teammars_vision.py 2>/dev/null || true   # restart on the new version
 bash "$V/setup.sh"
 
-echo "== 4. Ground station (rehearsal: everything on this laptop; large download the first time)"
-bash "$REPO/ground_station/setup.sh" rehearsal
+echo "== 4. Ground station (packages for every role; large download the first time)"
+command -v zenity >/dev/null || sudo apt-get install -y zenity   # the role menu
+bash "$REPO/ground_station/setup.sh" all
 
 echo "== 5. launchers + dock"
 mkdir -p "$LA" "$HOME/.cache"
@@ -62,7 +63,7 @@ Categories=Science;Engineering;
 StartupWMClass=Telemetry
 EOD
 sed "s#@HOME@#$HOME#g" "$V/vision.desktop" > "$LA/vision.desktop"
-sed "s#@GS@#$REPO/ground_station#g" "$REPO/ground_station/launcher/ground-station.desktop" > "$LA/ground-station.desktop"
+sed "s#@GS@#$REPO/ground_station#g" "$REPO/ground_station/ground-station.desktop" > "$LA/ground-station.desktop"
 rm -f "$LA/teammars-fpv-detector.desktop"   # old app launcher (its own files are left alone)
 update-desktop-database "$LA" 2>/dev/null || true
 python3 -I - <<'EOP'

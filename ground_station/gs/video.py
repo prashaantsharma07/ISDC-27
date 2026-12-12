@@ -27,7 +27,7 @@ def _backend(name):
 class Capture:
     """Grabs frames on its own thread. restart() re-opens the device (used by the
     freeze watchdog). Device may be an index, a /dev/videoN path, a video file
-    (loops, for rehearsal) or 'sim' (synthetic PAL-like test feed)."""
+    (loops, for testing without a camera)."""
 
     def __init__(self, cam_cfg):
         self.cfg = cam_cfg
@@ -41,15 +41,10 @@ class Capture:
         self._stop = False
         self.fps = 0.0
         self.is_file = False
-        self.sim = None
         threading.Thread(target=self._run, daemon=True).start()
 
     def _open(self):
         dev = self.cfg.get("device", 0)
-        if dev == "sim":
-            from .sim import FakeFeed
-            self.sim = FakeFeed(self.cfg.get("sim_kind", "down"))
-            return True
         if isinstance(dev, str) and dev.isdigit():
             dev = int(dev)
         self.is_file = isinstance(dev, str) and not dev.startswith("/dev/")
@@ -77,7 +72,7 @@ class Capture:
                 self.cap.release()
             except Exception:
                 pass
-        self.cap, self.sim = None, None
+        self.cap = None
 
     def restart(self, why=""):
         print("capture: restart requested", why)
@@ -94,7 +89,7 @@ class Capture:
                 self.status = "RESTARTING"
                 self.restarts += 1
                 time.sleep(0.3)
-            if self.cap is None and self.sim is None:
+            if self.cap is None:
                 self.status = "RESTARTING" if self.restarts else "STARTING"
                 if not self._open():
                     time.sleep(backoff)
@@ -105,16 +100,12 @@ class Capture:
                 if self.is_file:
                     fps = self.cap.get(cv2.CAP_PROP_FPS) or 25
                     file_dt = 1.0 / fps
-            if self.sim is not None:
-                ok, img = True, self.sim.read()
-                time.sleep(0.04)
-            else:
-                ok, img = self.cap.read()
-                if self.is_file:
-                    if not ok:
-                        self.cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
-                        continue
-                    time.sleep(file_dt)
+            ok, img = self.cap.read()
+            if self.is_file:
+                if not ok:
+                    self.cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                    continue
+                time.sleep(file_dt)
             if not ok or img is None:
                 time.sleep(0.01)
                 continue

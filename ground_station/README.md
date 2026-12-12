@@ -57,17 +57,16 @@ starts**, and any problem shows as `CHECK!` on the screens. See
 5. [Camera laptops: denoise, red boxes, obstacle warning, freeze recovery](docs/05_cameras.md)
 6. [Telemetry, QGroundControl / Mission Planner, TELEM3 sensor unit](docs/06_telemetry.md)
 7. [Post-flight video with flight data](docs/07_post_flight.md)
-8. [Rehearsal on one computer with a fake drone](docs/08_rehearsal.md)
-9. [Competition-day checklist](docs/09_checklist.md)
-10. [ESP32 TELEM3 sensor sketch](esp32/README.md)
+8. [Competition-day checklist](docs/09_checklist.md)
+9. [ESP32 TELEM3 sensor sketch](esp32/README.md)
 
 ## Folder map
 
 ```
 setup.sh/.bat      one-command setup of a laptop for its role, ends with the self-check
-gs.py              start any role (runs the self-check first), self-check, fake drone
+gs.py              start any role (runs the self-check first), self-check
 config.json        IPs, ports, camera devices, sensor names, tuning (one file for all laptops)
-config_local.json  everything on one computer with simulated drone + cameras
+run_gs.sh          Ubuntu menu: pick the role to run on this laptop, or stop it (dock icon)
 gs/                the program (see gs/README.md)
 web/               pilot and mission screens (HTML/JS, Leaflet bundled, works offline)
 tools/             download models + map tiles once online; post-flight video tool

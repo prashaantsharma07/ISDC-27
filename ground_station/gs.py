@@ -6,7 +6,6 @@
   python gs.py front      # laptop with the FRONT camera capture card
   python gs.py down       # laptop with the DOWN camera capture card
   python gs.py check      # checks this laptop: Python packages, camera, radio, network, models, GPU
-  python gs.py sim-drone  # fake drone for rehearsal (see README)
 
 Before a role starts, the self-check runs automatically for that role (GPU,
 packages, camera / radio, models, map tiles); the result is printed, saved to
@@ -14,7 +13,7 @@ flight_data/logs/check_<role>.txt and shown on the screens. Problems never stop 
 start-up. --skip-check skips it.
 
 Every role runs under a supervisor that restarts it within ~2 s if it crashes
-or hangs. Use --config FILE for another config (e.g. config_local.json).
+or hangs. Use --config FILE for another config. Closing a camera window stops that role.
 """
 import argparse
 import os
@@ -26,6 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gs import config as C  # noqa: E402
 
 ROLES = ("pilot", "mission", "front", "down")
+STOPPED_BY_USER = 10   # exit code of a role whose window was closed: do not restart it
 
 
 def child(role, cfg):
@@ -87,6 +87,10 @@ def supervise(role, cfg_path, cfg):
                 p.kill()
                 break
         rc = p.wait()
+        if rc == STOPPED_BY_USER:
+            print("[%s] %s stopped (window closed)" % (time.strftime("%H:%M:%S"), role))
+            log.close()
+            return
         restarts += 1
         print("[%s] %s exited (code %s), restart #%d" % (time.strftime("%H:%M:%S"), role, rc, restarts))
         log.close()
@@ -95,22 +99,16 @@ def supervise(role, cfg_path, cfg):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("role", choices=ROLES + ("check", "sim-drone"))
+    ap.add_argument("role", choices=ROLES + ("check",))
     ap.add_argument("--config", default=os.path.join(C.ROOT, "config.json"))
     ap.add_argument("--child", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--no-supervisor", action="store_true", help="run directly (debugging)")
     ap.add_argument("--skip-check", action="store_true", help="do not run the automatic self-check at start")
-    ap.add_argument("--target", default="127.0.0.1:14560", help="sim-drone: where the hub listens")
     a = ap.parse_args()
     cfg = C.load(a.config)
     if a.role == "check":
         from gs.check import run
         sys.exit(run(cfg))
-    if a.role == "sim-drone":
-        from gs.sim import FakeDrone
-        print("fake drone ->", a.target)
-        FakeDrone(a.target).run()
-        return
     if a.child:
         child(a.role, cfg)
         return
