@@ -142,10 +142,6 @@ Details: [`share/HOW_TO_RUN.txt`](share/HOW_TO_RUN.txt).
 3. Hover again for **Fill/Fit / Flip / Mirror / Swap / Size**. Double-click to widen.
 4. Want AI? Run `vision/setup.sh` once, then `vision/run_vision.sh`; panel 2 shows the detections.
 
-### No drone? Test anyway
-[`devtools/fake_vehicle.py`](devtools/fake_vehicle.py) is a pretend ArduCopter (heartbeat, attitude, GPS, battery, real parameters),
-so the whole UI can be practised on the ground. The screenshots above were taken with it.
-
 ---
 
 ## What's new in v3.0
@@ -163,7 +159,6 @@ so the whole UI can be practised on the ground. The screenshots above were taken
 |---|---|
 | [`telemetry/qgc/`](telemetry/qgc/) | Only the QGroundControl files we changed or added |
 | [`vision/`](vision/) | Vision (YOLO / OpenCV) |
-| [`devtools/`](devtools/) | Simulated ArduCopter for testing the UI without a drone |
 | [`params/`](params/) | Garud's parameter lists and the safe sync tool |
 | [`brand/`](brand/) | TeamMARS logo and app icons |
 | [`SETUP_LOG.md`](SETUP_LOG.md) | Every step, in order |

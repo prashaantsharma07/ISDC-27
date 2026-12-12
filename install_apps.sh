@@ -14,6 +14,8 @@ echo "== 1. code ($REPO, branch $BRANCH)"
 git -C "$REPO" fetch origin "$BRANCH"
 git -C "$REPO" checkout "$BRANCH"
 git -C "$REPO" pull --ff-only origin "$BRANCH"
+# an older downloaded copy of this script: carry on with the one that came with the code
+if ! cmp -s "$0" "$REPO/install_apps.sh"; then exec bash "$REPO/install_apps.sh" "$REPO"; fi
 
 echo "== 2. Telemetry"
 mkdir -p "$APPS"; cd "$APPS"
