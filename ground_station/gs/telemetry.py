@@ -24,6 +24,19 @@ os.environ.setdefault("MAVLINK20", "1")
 from pymavlink import mavutil  # noqa: E402
 
 FT = 3.28084
+# resting LiPo volts per cell -> % (rough curve; under load it reads low, which errs on the safe side)
+LIPO = ((3.30, 0), (3.50, 5), (3.60, 15), (3.70, 30), (3.75, 40), (3.80, 50), (3.90, 65), (4.00, 80), (4.10, 90), (4.20, 100))
+
+
+def lipo_pct(volt, cells):
+    v = volt / cells
+    if v <= LIPO[0][0]:
+        return 0
+    for (v0, p0), (v1, p1) in zip(LIPO, LIPO[1:]):
+        if v <= v1:
+            return round(p0 + (p1 - p0) * (v - v0) / (v1 - v0))
+    return 100
+
 
 
 def haversine(lat1, lon1, lat2, lon2):
@@ -235,6 +248,14 @@ class Hub:
                     self.conn = None
                     self.last_rx = 0
 
+    def _batt(self, fc_pct):
+        """The FC counts down from 100 % at power-on by current; with no current reading it stays at 100 %.
+        So take the lower of that and the voltage-based estimate."""
+        s, cells = self.s, self.cfg["telemetry"].get("battery_cells")
+        pcts = ([fc_pct] if fc_pct != -1 else []) + ([lipo_pct(s["volt"], cells)] if cells and s["volt"] else [])
+        if pcts:
+            s["batt_pct"] = min(pcts)
+
     def _diagnose(self, now, good, bad):
         """Why the pilot sees no data, in words for the screen (None while heartbeats arrive)."""
         if self.last_hb and now - self.last_hb < 3:
@@ -325,11 +346,9 @@ class Hub:
                 s["volt"] = m.voltage_battery / 1000.0
             if m.current_battery != -1:
                 s["curr"] = m.current_battery / 100.0
-            if m.battery_remaining != -1:
-                s["batt_pct"] = m.battery_remaining
+            self._batt(m.battery_remaining)
         elif typ == "BATTERY_STATUS" and m.id == 0:
-            if m.battery_remaining != -1:
-                s["batt_pct"] = m.battery_remaining
+            self._batt(m.battery_remaining)
         elif typ == "GPS_RAW_INT":
             s["fix"], s["sats"] = m.fix_type, m.satellites_visible
             s["hdop"] = None if m.eph == 65535 else m.eph / 100.0

@@ -127,7 +127,10 @@ connectEvents((d) => {
   if (s.lat != null) {
     dot.setLatLng([s.lat, s.lon]); if (!map.hasLayer(dot)) dot.addTo(map);
     if (firstFix) { map.setView([s.lat, s.lon], d.map.default_zoom || 19); firstFix = false; }
+  } else if (firstFix && d.map.start && !map.started) {   // no GPS fix yet: show the practice field, not grey
+    map.setView(d.map.start.slice(0, 2), d.map.start[2]); map.started = true;
   }
+
   if (s.home) { homeMk.setLatLng(s.home); if (!map.hasLayer(homeMk)) homeMk.addTo(map); }
   syncMarkers(map, markerLayer, s.markers || [], null);
 });

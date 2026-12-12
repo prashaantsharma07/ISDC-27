@@ -13,6 +13,8 @@
     "baud": 57600,
     "qgc_forward": ["127.0.0.1:14550"],
     "autopilot_sysid": 1,
+    "_battery_cells": "LiPo cells (Garud: 4S, BATT_LOW_VOLT 13.6 = 3.4 V/cell). Battery % = the lower of the flight controller's estimate and the voltage",
+    "battery_cells": 4,
     "use_rangefinder_below_m": 7.0
   },
 
@@ -77,7 +79,9 @@
 
   "freeze": {"no_frame_s": 1.5, "static_s": 1.5, "static_diff": 0.5, "moving_diff": 1.5, "moving_static_s": 1.0},
 
-  "map": {"tile_dir": "tiles", "default_zoom": 19, "max_zoom": 21},
+  "map": {"tile_dir": "tiles", "default_zoom": 19, "max_zoom": 21,
+          "_start": "map view before the first GPS fix: [lat, lon, zoom] (Thapar practice field; tiles cover zoom 14-19)",
+          "start": [30.3564, 76.3625, 16]},
 
   "data_dir": "flight_data"
 }
