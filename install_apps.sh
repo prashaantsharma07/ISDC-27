@@ -4,7 +4,7 @@
 # Telemetry v3.0 (fixed start-up), Vision (YOLO) camera server, Ground Station (role menu) + dock icons.
 set -euo pipefail
 REPO="${1:-$HOME/ISDC-27}"
-BRANCH="${BRANCH:-claude/vigilant-cannon-4z5gfr}"   # change to main once this branch is merged
+BRANCH="${BRANCH:-main}"
 APPS="$HOME/TeamMARS"
 LA="$HOME/.local/share/applications"
 unset PYTHONPATH   # keep ROS Python packages out of the installs

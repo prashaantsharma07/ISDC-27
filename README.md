@@ -2,74 +2,102 @@
 
 <h1 align="center">TeamMARS</h1>
 <p align="center"><b>Mechatronics and Robotics Society · Thapar Institute of Engineering and Technology, Patiala</b><br>
-Ground-station software for <b>Garud 2.0</b>, our drone for the <b>International Space Drone Challenge (ISDC) 2026</b>.</p>
+Ground-station software for <b>Garud 2.0</b>, our drone for the <b>International Space Drone Challenge (ISDC)</b>.</p>
 
 <p align="center">
-<a href="https://github.com/prashaantsharma07/ISDC-27/releases/latest"><b>⬇ Download v3.0 (Linux AppImage)</b></a>
+<img src="brand/telemetry_icon.png" width="80" alt="Telemetry icon">&nbsp;&nbsp;&nbsp;
+<img src="brand/vision_icon.png" width="80" alt="Vision (YOLO) icon">&nbsp;&nbsp;&nbsp;
+<img src="brand/MARS_logo_128.png" width="80" alt="Ground Station icon">
 </p>
 
-<p align="center">
-<img src="brand/telemetry_icon.png" width="90" alt="Telemetry icon">&nbsp;&nbsp;&nbsp;&nbsp;
-<img src="brand/vision_icon.png" width="90" alt="Vision (YOLO) icon">
-</p>
-
-<p align="center"><b>Telemetry</b>: a pilot-first ground control station &nbsp;·&nbsp; <b>Vision (YOLO)</b>: live AI on the drone camera</p>
+<p align="center"><b>Telemetry</b>: pilot-first ground control &nbsp;·&nbsp; <b>Vision (YOLO)</b>: cameras + AI, full screen, on every laptop &nbsp;·&nbsp; <b>Ground Station</b>: the four-laptop crew setup</p>
 
 ![Telemetry v3.0 connected to the drone, both camera panels live, Vision (YOLO) boxes in panel 2](docs/images/after_connected_cameras.jpg)
 
----
-
-## In one minute
-
-A stock ground station was built to fly missions, not to run a 15-minute competition round with two FPV cameras,
-a payload drop, a cleaning pass and an object hunt. So we rebuilt the ground station around our pilot and our mission:
-
-- **One screen instead of three.** Map, attitude, telemetry **and both FPV feeds** in one window. No second monitor to glance at.
-- **Every flight control in the same spot, every flight.** Takeoff / Land / RTL / Pause sit in one centred row above the status bar.
-- **AI spotting on the camera.** YOLO marks objects on the live video at **~18.6 fps on a laptop CPU**, no GPU needed.
-- **Zero risk to the flight logic.** We changed only the interface. MAVLink, flight modes, parameters and safety checks are QGroundControl's own.
-- **Built to be read at a glance.** A black, purple and snow-white look with the safety colours (green / yellow / red) untouched.
+> **Looking for the previous version?** The apps exactly as they were before this update (Vision as a
+> terminal program, the ground station with its rehearsal demo and fake drone, `devtools/fake_vehicle.py`)
+> are kept on the [`old-version`](https://github.com/prashaantsharma07/ISDC-27/tree/old-version) branch.
 
 ---
 
-## Why we built it: the ISDC challenge
+## Contents
 
-ISDC 2026 gives each team a short operating window (15 minutes) to fly real tasks with a manually piloted drone:
-deliver a payload with our servo jaw, blow Martian-analogue dust off a rover's solar panels without touching them,
-log atmospheric data from our ESP32 sensor pod, and find and identify items on the surface.
-Garud is a ZD550 quad (~2 kg, Pixhawk 6C Pro, ArduCopter) with **two FPV cameras on separate 5.8 GHz channels**
-and a **433 MHz MAVLink telemetry radio**.
-
-That creates very specific problems for the ground crew, and each feature below answers one of them:
-
-| ISDC problem | What Telemetry / Vision does about it |
-|---|---|
-| Two FPV feeds normally mean **two extra monitors**, and the crew splits attention three ways | **Two camera panels inside the ground station.** USB capture adapters plug straight in (FPV receiver → HDMI/AV grabber → USB) |
-| Finding small surface items from the air is slow by eye | **Vision (YOLO)** boxes and labels objects live in panel 2, while panel 1 stays the clean raw feed |
-| The clock is running; the pilot can't hunt for buttons | **Takeoff / Land / RTL / Pause** in one fixed row; pop-ups open right where you clicked |
-| Manual flight only: the pilot's eyes must stay on attitude and height | Attitude + compass at eye level on the left, height/speed/time centred on top |
-| A frozen screen mid-flight is not an option | AI runs in **its own process**; if it stalls, telemetry, map and controls don't notice |
-| Safety rules: failsafes, geofence, kill switch | Flight logic is untouched, and our parameter tooling fixed three unsafe values (see below) |
+1. [The three apps in one minute](#the-three-apps-in-one-minute)
+2. [Install on a laptop (one command)](#install-on-a-laptop-one-command)
+3. [Telemetry](#telemetry)
+4. [Vision (YOLO)](#vision-yolo)
+5. [Ground Station](#ground-station)
+6. [No telemetry? Troubleshooting](#no-telemetry-troubleshooting)
+7. [Safer parameters](#safer-parameters)
+8. [What changed in this version](#what-changed-in-this-version)
+9. [What is in this repo](#what-is-in-this-repo)
+10. [Rebuild from source, credits, licence](#rebuild-from-source)
 
 ---
 
-## Telemetry vs stock QGroundControl
+## The three apps in one minute
+
+ISDC gives each team a 15-minute window to fly real tasks with a manually piloted drone: deliver a payload
+with the servo jaw, blow Martian-analogue dust off a rover's solar panels without touching them, log
+atmospheric data from the sensor pod, and find and identify items on the surface. Garud is a ZD550 quad
+(~2 kg, Pixhawk 6C Pro, ArduCopter) with **two FPV cameras on separate 5.8 GHz channels** and a
+**433 MHz MAVLink telemetry radio**. Each app answers part of that:
+
+| App | What it is | Who uses it |
+|---|---|---|
+| **Telemetry** | Our QGroundControl 5.1.5 with a pilot-first layout and two camera panels. Flight logic untouched. | The pilot |
+| **Vision (YOLO)** | Pick any camera on the laptop, watch it **full screen at up to 30 fps** with YOLO / OpenCV, colour presets, flips and instant screenshots, **from any laptop on the same network** | Anyone on the crew |
+| **Ground Station** | One menu to make this laptop the **Pilot**, **Mission**, **Front camera** or **Down camera** station of the four-laptop setup | Each crew laptop |
+
+All three are icons on the Ubuntu dock. None of them changes anything on the drone unless you press a
+button that says so (Upload, slide to confirm, Takeoff…).
+
+---
+
+## Install on a laptop (one command)
+
+Ubuntu 24.04 (x86_64), online, once:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/prashaantsharma07/ISDC-27/main/install_apps.sh -o ~/install_apps.sh
+bash ~/install_apps.sh ~/ISDC-27
+```
+
+[`install_apps.sh`](install_apps.sh) does all of this and is **safe to run again** (that is also how you update):
+
+1. clones this repo to `~/ISDC-27` (or pulls `main` if it is already there), then carries on with the copy
+   of itself that came with the code, so an old downloaded copy can never run stale steps;
+2. **Telemetry**: downloads the v3.0 AppImage, checks its SHA-256, unpacks it to `~/TeamMARS/Telemetry_3.0`
+   and works around a packaging bug in that release (see [Known issues](#known-issues));
+3. **Vision**: installs its Python environment (CPU PyTorch, Ultralytics, OpenCV, ~1.6 GB) and the YOLO model
+   so it works offline; Vision runs straight from the repo, so `git pull` updates it;
+4. **Ground Station**: `ground_station/setup.sh all`: packages for every role (PyTorch with CUDA if it finds
+   an NVIDIA GPU), AI models and offline map tiles; no start-at-login, you choose the role from the menu;
+5. writes the three launchers and pins them to the dock; removes old launchers (`teammars-*`) from the dock;
+6. opens port 8090 if the Ubuntu firewall is switched on, so other laptops can watch Vision.
+
+Your settings (camera URLs, map markers, flight data) are kept.
+
+To update later: `git -C ~/ISDC-27 pull` is enough for Vision and Ground Station; run the installer again
+after an update that changes packages.
+
+---
+
+## Telemetry
+
+A pilot-first ground control station: our modified **QGroundControl 5.1.5**. We changed only the interface;
+MAVLink, flight modes, parameters and safety checks are QGroundControl's own.
 
 | | Stock QGroundControl 5.1.5 | **Telemetry v3.0** |
 |---|---|---|
 | **Where your eyes go** | Instruments bottom-right, actions top-left, status top. Your gaze zig-zags | **Symmetric cockpit**: attitude + compass on the left at eye level, numbers centred on top, controls centred at the bottom |
 | **Takeoff / Land / RTL / Pause** | Vertical strip in the top-left corner | **Centred row right above the status bar**: one short reach, same spot every flight |
 | **Status bar** | Top | **Bottom**, like a car dashboard. Battery, GPS, flight modes and the menu open **upward** from where you clicked |
-| **Live video** | One picture-in-picture | **Two camera panels, each half the screen height**: network streams (RTSP / UDP / HTTP) or **USB capture** (FPV receivers, HDMI grabbers), with fill/fit, flip, mirror, swap and 3 widths, all remembered |
-| **Two USB grabbers at once** | Not supported | Both run at **1280×720 @ 60 fps** next to the drone link (auto-capped so two grabbers fit on one USB 2.0 bus) |
-| **AI on the camera** | None | **Vision (YOLO)** object detection or OpenCV motion/edges, live in panel 2 |
-| **Map space** | Panels can cover the vehicle | Every panel reports its size; the map keeps the vehicle in the clear space between them |
-| **Camera robustness** | — | Panels auto-reconnect every 3 s, only count as live when frames arrive, and warn if both panels point at the same device |
-| **Look** | Flat grey | **Black, purple and snow white** glass panels, drawn with gradients and no blur, so **no FPS cost** |
-| **Safety colours** | Green / yellow / red | **Untouched**. "Disconnected" is near-black, so it can never be mistaken for green "Ready to fly" |
-| **Flight logic, MAVLink, parameters** | — | **Identical.** We changed only the interface |
-
-### Before → after
+| **Live video** | One picture-in-picture | **Two camera panels**: network streams (RTSP / UDP / HTTP) or **USB capture** (FPV receivers, HDMI grabbers), with fill/fit, flip, mirror, swap and 3 widths, all remembered |
+| **Two USB grabbers at once** | Not supported | Both at **1280×720 @ 60 fps** next to the drone link |
+| **AI on the camera** | None | Panel 2 shows **Vision (YOLO)** by default (`http://127.0.0.1:8090/stream.mjpg`) |
+| **Map space** | Panels can cover the vehicle | The map keeps the vehicle in the clear space between panels |
+| **Look** | Flat grey | **Black, purple and snow white**, no blur, so **no FPS cost**. Safety colours (green / yellow / red) untouched |
 
 | Stock layout | Telemetry v3.0 |
 |---|---|
@@ -79,39 +107,125 @@ That creates very specific problems for the ground crew, and each feature below 
 |---|---|
 | ![modes](docs/images/after_mode_menu_opens_up.jpg) | ![takeoff](docs/images/after_takeoff_confirm.jpg) |
 
+**Cameras in 20 seconds:** press **Cameras** in the bottom strip → hover a panel → **USB** (pick a capture
+adapter) or **URL** (paste e.g. `rtsp://192.168.144.25:8554/main.264`) → Enter. Hover again for
+Fill/Fit / Flip / Mirror / Swap / Size.
+
+**Telemetry with the Ground Station on the same laptop:** the Ground Station's Pilot role must own the radio and
+passes everything on to Telemetry over UDP 14550. In Telemetry turn **off** serial auto-connect
+(**Application Settings → Comm Links**: "SiK Radio", "Pixhawk", "USB" off, "UDP" on). Two programs reading the
+same radio each get half the data and both show nothing useful.
+
 ---
 
 ## Vision (YOLO)
 
-<p align="center"><img src="docs/images/vision_yolo.jpg" width="420" alt="Vision (YOLO) overlay: 1 bus and 3 people found"><br>
-<i>Vision (YOLO) as streamed to camera panel 2: 1 bus + 3 people found, 14 fps while the whole ground station ran on the same laptop</i></p>
+<p align="center"><img src="docs/images/vision_yolo.jpg" width="420" alt="Vision (YOLO): 1 bus and 3 people found"></p>
 
-- **YOLO11n object detection: 27 ms per frame, ~18.6 fps** on a laptop CPU (Intel i7-10750H). No GPU needed.
-- Four modes: `yolo` (80 object classes), `motion` (boxes around anything moving), `edges` and `none` (pass-through).
-- Reads any source: RTSP, UDP, HTTP, a USB capture adapter or a video file. With no arguments it **uses Camera 1's URL from Telemetry**.
-- Serves the annotated picture on `http://127.0.0.1:8090/stream.mjpg`, which is camera panel 2's default, so it just appears.
-- Always shows the **newest** frame (old frames are dropped), so the AI view never builds up lag.
-- Runs in **its own process** on purpose: heavy AI can never freeze the map or telemetry.
+Click the **Vision (YOLO)** icon: no terminal, the browser opens the **camera picker**.
+
+1. **Pick a camera.** Every camera on this laptop is listed with a live thumbnail (webcam, USB capture card of
+   an FPV receiver, HDMI grabber), plus a box for a network stream (RTSP / UDP / HTTP; Telemetry's Camera 1
+   URL is filled in for you). Start it **with YOLO** or **camera only**. Several cameras can run at once.
+2. **Watch it full screen.** Each camera has its own page, e.g. `http://<laptop-IP>:8090/cam/video2`. Any laptop
+   on the same network can open it (the picker shows the address); many viewers per camera are fine.
+3. **Control it from the side panel.** It slides in from the right and **shrinks the picture instead of
+   covering it** (`Tab` hides it):
+
+| Control | Key | What it does | Applies to |
+|---|---|---|---|
+| Screenshot | `S` | Full-resolution frame straight from the camera, with your colour and flips, downloaded instantly. The video keeps running | you |
+| AI: YOLO / Motion / Edges / Off | `A` | YOLO11n objects (80 classes), moving things or edge view (OpenCV), or camera only | everyone on this camera |
+| Colour (LUT) + strength | | Natural, Punchy, Lift shadows, Cut haze, Mars dust, Warm, Cool, Night green, Mono contrast; done by the browser's GPU | you |
+| Mirror / Upside down | `H` / `V` | flips the picture | you |
+| Size: Full / 1080 / 720 / 480 / 360 | | less to send and decode, for slow Wi-Fi or a weak laptop | everyone on this camera |
+| Full screen | `F` or double-click | | you |
+| Info | `I` | fps, resolution, AI time, detections, viewers | you |
+
+**Why the video stays at 30 fps with AI on.** Video and AI run on separate threads. The stream follows the
+camera (up to 30 fps) and draws the newest boxes the detector has finished. A slow detector makes the boxes trail
+by a frame or two; it never slows the picture. Measured: **30 fps out with a detector taking 60 ms per frame**
+(YOLO11n takes ~27-29 ms on the team laptop's CPU). A camera that only delivers 15 fps (webcams in dim light)
+still gives 15.
+
+**Who can do what.** Starting, stopping and quitting cameras only works on the laptop that runs Vision.
+Viewers on other laptops can change AI mode and size. There is no password: anyone on the same network can watch.
+
+Details and command-line use: [`vision/README.md`](vision/README.md). Log when started from the dock:
+`~/.cache/teammars-vision.log`.
 
 ---
 
-## Measured, not guessed
+## Ground Station
 
-All on the team laptop (Intel i7-10750H, CPU only):
+The crew setup for competition day: four laptops on a wired switch, one job each, fully offline.
 
-| What | Result |
+| Role | Runs | Plugged in |
+|---|---|---|
+| **Pilot** | telemetry hub + pilot screen (altitude in ft/cm with the 25 ft limit, warnings, prearm messages, yaw from takeoff, distance home, battery, mode, GPS, map) | 433 MHz telemetry radio |
+| **Mission** | sensor readings log, map with takeoff + markers, down camera in a corner, object names for the presentation | nothing |
+| **Front camera** | denoise, red boxes, obstacle warning, recording | capture card of the front receiver |
+| **Down camera** | denoise, red boxes, height in cm, object names (YOLO-World), recording | capture card of the down receiver |
+
+Every screen shows whether the other laptops, the telemetry link and both camera feeds are alive. It never sends
+the drone anywhere: markers are only pins on the map (ISDC: no autonomous flight).
+
+**Using it.** Click the **Ground Station** icon. A menu asks what this laptop should run: **Pilot**, **Mission**,
+**Front camera** or **Down camera**. Pick one and it starts with the real `config.json`. Pilot and Mission open
+their screen in the browser; the camera roles open a camera window.
+
+- Click the icon again (or right-click → **Stop ground station**) to stop it or reopen its screen.
+- **Closing a camera window stops that camera role.** It is not restarted.
+- If the program crashes or hangs, it restarts itself within ~2 s.
+- **One role per laptop at a time**: in `config.json` Pilot and Mission share port 8080, and the camera roles
+  share 8090 with Vision. Starting a camera role while Vision runs asks before quitting Vision.
+
+**Settings** are in [`ground_station/config.json`](ground_station/config.json), one file for all four laptops:
+laptop IPs, camera device numbers (`"device": 0` = first camera; a video file path also works for testing),
+radio port (`"auto"` finds it), `battery_cells` (Garud: 4), and `map.start` (map view before the first GPS fix).
+
+Everything else (network setup, each screen, cameras, post-flight video with flight data, the competition-day
+checklist, the ESP32 sensor sketch): [`ground_station/README.md`](ground_station/README.md).
+
+---
+
+## No telemetry? Troubleshooting
+
+The red warning on the pilot screen now says **why**, for example
+`TELEMETRY LOST: QGroundControl also has /dev/ttyUSB0 open: close it, or turn off its serial auto-connect`.
+
+| Message | Fix |
 |---|---|
-| YOLO11n detection | **27 ms / frame, ~18.6 fps** |
-| Whole Telemetry app with both camera feeds live | **~30 % of one CPU core** |
-| Two USB capture adapters at once | **1280×720 @ 60 fps each**, alongside the drone link |
-| Glass UI cost | **None measurable**: no live blur, just gradients |
+| no radio found | Plug in the 433 MHz USB radio. With no radio, the Pixhawk's own USB cable is used instead |
+| *program* also has *port* open | Close it, or turn off its serial auto-connect (Telemetry gets the data over UDP 14550) |
+| garbled data | Wrong baud rate: `telemetry.baud` must match ArduPilot `SERIAL1_BAUD` (57 = 57600) |
+| heartbeat from system N | Set `telemetry.autopilot_sysid` in `config.json` to the drone's `SYSID_THISMAV` |
+| no data | Drone powered? Both radios paired (LEDs solid green)? |
+
+**Test the link on its own** (stop the Pilot role and close Telemetry first; only one program can read the port):
+
+```bash
+cd ~/ISDC-27/ground_station && .venv/bin/python tools/link_test.py
+```
+
+It lists the serial ports, listens for 8 s and prints what arrives (heartbeats, system ID, mode, position,
+battery, sensor values) with a verdict.
+
+**Values that look wrong but are correct indoors:** `NO GPS FIX` / `0 sat` and `EKF NOT OK` (no sky), a negative
+altitude after the drone has been powered a long time (barometer drift; it zeroes at arming), and the other three
+laptops shown `DOWN` when only one laptop is running.
+
+**Battery %** is the lower of the flight controller's estimate and a LiPo voltage estimate. The flight controller
+counts down from 100 % at power-on using the current sensor; if the current reads 0 A it stays at 100 % on an
+empty pack. If you see `0.0 A` in flight, check the power module (`BATT_MONITOR`, `BATT_CURR_PIN`,
+`BATT_AMP_PERVLT`): until then, mAh-based failsafes cannot be trusted.
 
 ---
 
-## Safer parameters, too
+## Safer parameters
 
-The parameter list we were handed was checked against ArduCopter's own metadata. Three values were unsafe and are fixed in
-[`params/param_list_safe.param`](params/param_list_safe.param):
+The parameter list we were handed was checked against ArduCopter's own metadata. Three values were unsafe and are
+fixed in [`params/param_list_safe.param`](params/param_list_safe.param):
 
 | Parameter | Was | Now | Why |
 |---|---|---|---|
@@ -119,64 +233,77 @@ The parameter list we were handed was checked against ArduCopter's own metadata.
 | `BATT_ARM_VOLT` | 13.2 V | **14.8 V** | No arming on a nearly flat 4S pack |
 | `FENCE_ALT_MAX` | 7 m | **20 m** | Was below the RTL altitude (15 m), so RTL would have climbed straight into the fence |
 
-[`params/tools/param_sync.py`](params/tools/param_sync.py) writes them safely: it checks the drone is **disarmed**, backs up every
-parameter first, writes only the names you list, and reads each one back to verify. Calibration values are never touched.
+[`params/tools/param_sync.py`](params/tools/param_sync.py) writes them safely: it checks the drone is **disarmed**,
+backs up every parameter first, writes only the names you list, and reads each one back to verify. Calibration
+values are never touched.
 
 ---
 
-## Download & run
+## What changed in this version
 
-**➡ [Latest release](https://github.com/prashaantsharma07/ISDC-27/releases/latest)**: Linux x86_64, Ubuntu 24.04 or newer.
+Compared with the [`old-version`](https://github.com/prashaantsharma07/ISDC-27/tree/old-version) branch:
 
-| App | File | Based on |
-|---|---|---|
-| **Telemetry** | `Telemetry_3.0_x86_64.AppImage` | QGroundControl 5.1.5 |
-| **Vision (YOLO)** | [`vision/`](vision/) (Python) | Ultralytics YOLO11, OpenCV |
+**Vision (YOLO)**
+- Was a terminal program on one camera with no way to choose which; now a **camera picker** in the browser and a
+  **full-screen viewer** per camera, reachable from every laptop on the network.
+- Video and AI decoupled: **30 fps video** whatever the AI costs (was ~20 fps, capped by YOLO).
+- New: colour presets (LUTs), flips, instant full-resolution screenshots, picture size, AI on/off per camera,
+  several cameras at once. No terminal window.
 
-Download → right-click → Properties → Permissions → *Allow executing file as program* → double-click.
-Details: [`share/HOW_TO_RUN.txt`](share/HOW_TO_RUN.txt).
+**Ground Station**
+- New dock icon with a **role menu** (Pilot / Mission / Front / Down), running the real `config.json`.
+- **Closing a camera window stops it** (before, it reopened itself and could not be closed).
+- **Removed the demo**: fake drone (`gs/sim.py`, `gs.py sim-drone`), simulated cameras, `config_local.json`, the
+  rehearsal page. `devtools/fake_vehicle.py` is removed too.
+- Pilot screen **says why telemetry is missing**; new `tools/link_test.py`; the Pixhawk's USB is used when no
+  radio is plugged in.
+- **Battery %** no longer stuck at 100 % when the current sensor reads 0 A.
+- The **map** opens on the practice field instead of a grey, zoomed-out view before the first GPS fix.
 
-### Cameras in 20 seconds
-1. Press **Cameras** in the bottom strip → two panels appear on the right.
-2. Hover a panel → **USB** to pick a capture adapter, or **URL** → paste a stream (e.g. `rtsp://192.168.144.25:8554/main.264`) → Enter.
-3. Hover again for **Fill/Fit / Flip / Mirror / Swap / Size**. Double-click to widen.
-4. Want AI? Run `vision/setup.sh` once, then `vision/run_vision.sh`; panel 2 shows the detections.
+**Install**
+- [`install_apps.sh`](install_apps.sh): one command for all three apps and their dock icons; keeps settings;
+  safe to re-run.
 
----
+### Known issues
 
-## What's new in v3.0
-
-- Apps renamed to **Telemetry** and **Vision (YOLO)**: short, clear names.
-- New TeamMARS logo and app icons.
-- New look: **black, purple and snow white**, in both the app and the Vision overlay.
-- Focused on the two apps the crew uses in flight; the PID tuner and the separate object-detection app were retired.
+- **Telemetry v3.0 AppImage:** its start script runs the first executable it finds inside, which can be a settings
+  file (`qt.conf`, so it fails to start) or a leftover v2.2 program packed into the release by mistake.
+  `install_apps.sh` unpacks the AppImage and removes both, so the dock icon starts the real v3.0. Running the
+  downloaded AppImage directly is affected until a clean v3.1 is built (`APPIMAGE=1 telemetry/build.sh` from a
+  clean build folder).
+- On a 57600-baud radio Garud's streams use most of the link (~7 % garbled packets measured on the bench). If the
+  pilot screen flickers between `NO HEARTBEAT` and normal, lower the stream rates (`SR1_*`) on the drone.
 
 ---
 
 ## What is in this repo
 
-| Folder | Contents |
+| Path | Contents |
 |---|---|
+| [`install_apps.sh`](install_apps.sh) | Install / update all three apps on a laptop |
 | [`telemetry/qgc/`](telemetry/qgc/) | Only the QGroundControl files we changed or added |
-| [`vision/`](vision/) | Vision (YOLO / OpenCV) |
+| [`vision/`](vision/) | Vision (YOLO): `teammars_vision.py` (camera server), `web/` (picker + viewer) |
+| [`ground_station/`](ground_station/) | The four-laptop ground station: `run_gs.sh` (role menu), `gs.py`, `gs/`, `web/`, `config.json`, `docs/`, `tools/` |
 | [`params/`](params/) | Garud's parameter lists and the safe sync tool |
 | [`brand/`](brand/) | TeamMARS logo and app icons |
-| [`SETUP_LOG.md`](SETUP_LOG.md) | Every step, in order |
+| [`share/HOW_TO_RUN.txt`](share/HOW_TO_RUN.txt) | Running the Telemetry AppImage by hand |
+| [`SETUP_LOG.md`](SETUP_LOG.md) | Every step of the Telemetry build, in order |
 
-The commit history follows the work step by step; the first commit for each upstream file adds the untouched
-original, so every diff shows exactly what we changed (`git log --reverse -p`).
+**Branches:** `main` is this version. [`old-version`](https://github.com/prashaantsharma07/ISDC-27/tree/old-version)
+is the state before it, kept unchanged.
 
 ## Rebuild from source
 
 ```bash
-APPIMAGE=1 telemetry/build.sh   # build Telemetry (+ AppImage)
-vision/setup.sh                 # Vision (YOLO)
-./install_launchers.sh          # app-menu launchers
+APPIMAGE=1 telemetry/build.sh   # build Telemetry (+ AppImage); needs the Qt toolchain in SETUP_LOG.md
+vision/setup.sh                 # Vision (YOLO) packages + model
+ground_station/setup.sh all     # Ground Station packages for every role
 ```
 
 ## Credits and licence
 
 - [QGroundControl](https://github.com/mavlink/qgroundcontrol): Dronecode / QGroundControl developers (GPL-3.0 option of its dual licence)
-- [Ultralytics YOLO](https://github.com/ultralytics/ultralytics) (AGPL-3.0) and [OpenCV](https://opencv.org) (Apache-2.0), used by Vision
+- [Ultralytics YOLO](https://github.com/ultralytics/ultralytics) (AGPL-3.0) and [OpenCV](https://opencv.org) (Apache-2.0), used by Vision and the Ground Station
+- [Leaflet](https://leafletjs.com) (BSD-2-Clause) for the offline maps
 
 Our changes are released under GPL-3.0; see [`LICENSE`](LICENSE).

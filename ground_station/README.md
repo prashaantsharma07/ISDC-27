@@ -37,7 +37,7 @@ It never sends the drone anywhere: markers are only pins on the map (ISDC: no au
 ## Set up a laptop (once, online)
 
 ```
-git clone -b ground-station https://github.com/rishabkjha/ISDC-27.git
+git clone https://github.com/prashaantsharma07/ISDC-27.git
 cd ISDC-27/ground_station
 ./setup.sh pilot        # Ubuntu; Windows: setup.bat pilot   (pilot / mission / front / down)
 ```

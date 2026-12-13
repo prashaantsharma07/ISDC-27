@@ -11,7 +11,7 @@ CUDA if there is an NVIDIA GPU, models, map tiles, start at login, firewall) and
 with the full self-check:
 
 ```
-git clone -b ground-station https://github.com/rishabkjha/ISDC-27.git
+git clone https://github.com/prashaantsharma07/ISDC-27.git
 cd ISDC-27/ground_station
 ./setup.sh front          # Ubuntu   (pilot / mission / front / down)
 setup.bat front           # Windows  (right-click > Run as administrator for the firewall)
@@ -38,7 +38,7 @@ The sections below are the same steps by hand.
 ## 2. Get the code and the packages
 
 ```
-git clone -b ground-station https://github.com/rishabkjha/ISDC-27.git
+git clone https://github.com/prashaantsharma07/ISDC-27.git
 cd ISDC-27/ground_station
 python -m venv .venv
 # Windows:  .venv\Scripts\activate        Ubuntu:  source .venv/bin/activate
