@@ -67,7 +67,7 @@ bash ~/install_apps.sh ~/ISDC-27
 
 1. clones this repo to `~/ISDC-27` (or pulls `main` if it is already there), then carries on with the copy
    of itself that came with the code, so an old downloaded copy can never run stale steps;
-2. **Telemetry**: downloads the v3.0 AppImage, checks its SHA-256, unpacks it to `~/TeamMARS/Telemetry_3.0`
+2. **Telemetry**: download the v3.0 AppImage, checks its SHA-256, unpacks it to `~/TeamMARS/Telemetry_3.0`
    and works around a packaging bug in that release (see [Known issues](#known-issues));
 3. **Vision**: installs its Python environment (CPU PyTorch, Ultralytics, OpenCV, ~1.6 GB) and the YOLO model
    so it works offline; Vision runs straight from the repo, so `git pull` updates it;
