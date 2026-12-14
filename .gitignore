@@ -7,3 +7,4 @@ __pycache__/
 *.log
 # YOLO weights (setup.sh downloads them)
 vision/*.pt
+.teammars/

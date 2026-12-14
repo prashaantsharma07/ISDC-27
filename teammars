@@ -1,0 +1,12 @@
+#!/bin/sh
+# TeamMARS command on macOS and Linux:  ./teammars list | run <app> | stop <app> | status | check | install | launcher
+D="$(cd "$(dirname "$0")" && pwd)"
+if [ -x "$D/.teammars/bin/python" ]; then PY="$D/.teammars/bin/python"
+else
+  for c in python3.13 python3.12 python3.11 python3; do
+    if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then PY="$c"; break; fi
+  done
+fi
+[ -n "${PY:-}" ] || { echo "teammars needs Python 3.11 or newer (run install.sh once)"; exit 1; }
+unset PYTHONPATH
+exec "$PY" "$D/teammars.py" "$@"

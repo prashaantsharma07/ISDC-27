@@ -15,12 +15,16 @@ import numpy as np
 
 def _backend(name):
     if name == "auto":
+        from . import tp
+        if tp:
+            return tp.camera_api()
         if sys.platform.startswith("win"):
             return cv2.CAP_DSHOW
         if sys.platform.startswith("linux"):
             return cv2.CAP_V4L2
         return cv2.CAP_ANY
     return {"dshow": cv2.CAP_DSHOW, "msmf": cv2.CAP_MSMF, "v4l2": cv2.CAP_V4L2,
+            "avfoundation": cv2.CAP_AVFOUNDATION,
             "any": cv2.CAP_ANY, "ffmpeg": cv2.CAP_FFMPEG}.get(name, cv2.CAP_ANY)
 
 

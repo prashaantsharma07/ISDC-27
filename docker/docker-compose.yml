@@ -1,0 +1,33 @@
+# Optional. From the repo root:
+#   docker compose -f docker/docker-compose.yml up mission          (any OS: Mission screen on :8080)
+#   docker compose -f docker/docker-compose.yml --profile linux up pilot   (Linux only: needs the USB radio)
+# Containers use the host's network so the four laptops find each other on UDP 47800 exactly as the
+# native apps do. Docker Desktop (Windows/macOS) needs Settings > Resources > Network > "Enable host
+# networking" (Docker Desktop 4.34+).
+services:
+  mission:
+    build: {context: .., dockerfile: docker/Dockerfile}
+    image: teammars/ground-station
+    command: ["mission", "--skip-check"]
+    network_mode: host
+    volumes:
+      - ../ground_station/config.json:/app/ground_station/config.json:ro
+      - ../ground_station/tiles:/app/ground_station/tiles:ro
+      - gsdata:/app/ground_station/flight_data
+    restart: unless-stopped
+
+  pilot:
+    profiles: ["linux"]
+    image: teammars/ground-station
+    command: ["pilot", "--skip-check"]
+    network_mode: host
+    devices:
+      - /dev/ttyUSB0:/dev/ttyUSB0      # the 433 MHz radio; change if it shows up elsewhere
+    volumes:
+      - ../ground_station/config.json:/app/ground_station/config.json:ro
+      - ../ground_station/tiles:/app/ground_station/tiles:ro
+      - gsdata:/app/ground_station/flight_data
+    restart: unless-stopped
+
+volumes:
+  gsdata:
