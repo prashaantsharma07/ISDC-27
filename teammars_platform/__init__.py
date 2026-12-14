@@ -137,11 +137,37 @@ def local_ips():
             ips = [ip for ip in socket.gethostbyname_ex(socket.gethostname())[2] if not ip.startswith("127.")]
         except OSError:
             pass
+        if not ips:
+            # no psutil and the host name maps to 127.0.1.1 (Ubuntu): ask which address a LAN packet
+            # would leave from (a UDP connect sends nothing)
+            for probe in ("192.168.255.255", "10.255.255.255", "172.31.255.255"):
+                s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                try:
+                    s.connect((probe, 9))
+                    ip = s.getsockname()[0]
+                    if not ip.startswith(("127.", "0.")):
+                        ips.append(ip)
+                except OSError:
+                    pass
+                finally:
+                    s.close()
     return list(dict.fromkeys(ips))
 
 
 def port_free(port, udp=False):
     """True if nothing on this laptop is listening on the port yet."""
+    if not udp:
+        # macOS (BSD) lets a 0.0.0.0 bind succeed while another program holds 127.0.0.1:port,
+        # so first see whether something answers there
+        c = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        c.settimeout(0.3)
+        try:
+            if c.connect_ex(("127.0.0.1", port)) == 0:
+                return False
+        except OSError:
+            pass
+        finally:
+            c.close()
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM if udp else socket.SOCK_STREAM)
     try:
         if not udp and OS != "windows":
@@ -178,6 +204,7 @@ def start(name, cmd, cwd=None, env=None, log=None):
     out.write("\n=== %s start: %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), " ".join(map(str, cmd))))
     p = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=out, stderr=subprocess.STDOUT,
                          stdin=subprocess.DEVNULL, **_os.detach_kwargs())
+    out.close()   # the child keeps its own copy
     with open(_pid_file(name), "w") as f:
         f.write(str(p.pid))
     return p.pid
