@@ -121,6 +121,9 @@ on all three systems; macOS asks once for Camera access. Docker is optional and 
 Mission role on Windows/macOS (no USB pass-through there): see [`docker/`](docker/docker-compose.yml).
 Adding an app or role means one entry in [`teammars.toml`](teammars.toml); see [CONTRIBUTING.md](CONTRIBUTING.md).
 
+**Full guide:** [docs/MULTIPLATFORM.md](docs/MULTIPLATFORM.md): how it works, setup per OS and per role,
+everyday commands, what to do when a feature is added, releasing Telemetry, troubleshooting.
+
 ---
 
 ## Telemetry

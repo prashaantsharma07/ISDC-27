@@ -19,3 +19,6 @@ The apps run on Ubuntu, Windows 11 and macOS. Three rules keep it that way while
 Before a pull request: `python -m unittest discover -s tests` and `python teammars.py check`. CI runs
 both on Ubuntu, Windows and macOS (`.github/workflows/ci.yml`); a test there fails if Linux-only paths
 appear outside `teammars_platform/`.
+
+The full checklist for feature updates (by kind of change) is in
+[docs/MULTIPLATFORM.md](docs/MULTIPLATFORM.md#6-when-there-is-a-feature-update).
