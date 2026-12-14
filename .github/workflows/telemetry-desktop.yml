@@ -20,7 +20,8 @@ on:
 
 concurrency:
   group: telemetry-${{ github.ref }}
-  cancel-in-progress: true
+  # a 40-minute build should finish, not be cancelled by a re-run or a docs push
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -122,8 +123,9 @@ jobs:
 
   macos:
     name: macOS universal DMG
-    # macOS arm64 hosted runners were unavailable ("capacity constraints"); Intel runners build the same universal DMG
-    runs-on: ${{ vars.TELEMETRY_MACOS_RUNNER || 'macos-15-intel' }}
+    # Apple Silicon runner (builds a universal DMG). Not Intel: Homebrew dropped Intel macOS, so the
+    # GStreamer dependency step times out there. arm64 runners can queue; the job then just waits.
+    runs-on: ${{ vars.TELEMETRY_MACOS_RUNNER || 'macos-latest' }}
     timeout-minutes: 150
     defaults:
       run:
