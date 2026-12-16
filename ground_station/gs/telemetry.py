@@ -57,6 +57,9 @@ def bearing(lat1, lon1, lat2, lon2):
 
 def find_radio():
     """Pick the USB serial port of the telemetry radio (FTDI / CP210x / CH340)."""
+    from . import tp
+    if tp:
+        return tp.find_radio()   # same rules, plus the right device name on each OS
     try:
         from serial.tools import list_ports
     except ImportError:
@@ -74,6 +77,9 @@ def find_radio():
 
 def port_users(dev):
     """Names of other programs that have this serial port open (Linux; e.g. QGC auto-connected to it)."""
+    from . import tp
+    if tp:
+        return tp.port_users(dev)
     try:
         real, me = os.path.realpath(dev), os.getpid()
         pids = [p for p in os.listdir("/proc") if p.isdigit() and int(p) != me]

@@ -1,0 +1,214 @@
+# Builds Telemetry (our QGroundControl 5.1.5 fork) for Windows and macOS.
+# Same recipe as upstream QGC's own windows.yml / macos.yml: check out QGC v5.1.5, copy telemetry/qgc
+# over it (exactly what telemetry/build.sh does on Ubuntu), then reuse QGC's own CI actions.
+# Output: a Windows installer (.exe) and a macOS disk image (.dmg) as workflow artifacts, and on a
+# tag "telemetry-v*" also as release assets. Both are unsigned (see telemetry/README.md).
+name: Telemetry (Windows + macOS)
+
+on:
+  push:
+    branches: [main, xplat]
+    tags: ['telemetry-v*']
+    paths:
+      - 'telemetry/qgc/**'
+      - '.github/workflows/telemetry-desktop.yml'
+  pull_request:
+    paths:
+      - 'telemetry/qgc/**'
+      - '.github/workflows/telemetry-desktop.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: telemetry-${{ github.ref }}
+  # a 40-minute build should finish, not be cancelled by a re-run or a docs push
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  QGC_TAG: v5.1.5
+  # pinned in upstream QGC's windows.yml for this release
+  AQT_SOURCE: 'git+https://github.com/miurahr/aqtinstall.git@8d961e61720b3c06583517fbc68d57ec0a4e9f95'
+
+jobs:
+  windows:
+    name: Windows x64 installer
+    runs-on: windows-2022
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: cmd
+    steps:
+      # QGC at the workspace root, so its ./.github/actions resolve; our repo next to it.
+      - name: Checkout QGroundControl ${{ env.QGC_TAG }}
+        uses: actions/checkout@v5
+        with:
+          repository: mavlink/qgroundcontrol
+          ref: ${{ env.QGC_TAG }}
+          persist-credentials: false
+
+      - name: Checkout ISDC-27
+        uses: actions/checkout@v5
+        with:
+          path: isdc
+          persist-credentials: false
+
+      - name: Apply TeamMARS changes (telemetry/qgc)
+        shell: bash
+        run: |
+          cp -r isdc/telemetry/qgc/. .
+          rm -rf isdc
+
+      - name: Build Setup
+        id: build-setup
+        uses: ./.github/actions/build-setup
+        with:
+          qt-host: windows
+          qt-arch: win64_msvc2022_64
+          aqt-source: ${{ env.AQT_SOURCE }}
+          build-type: Release
+          save-cache: 'false'
+
+      - name: Configure
+        uses: ./.github/actions/cmake-configure
+        with:
+          build-dir: ${{ runner.temp }}/build
+          build-type: Release
+          extra-args: -DQGC_ENABLE_GST_VIDEOSTREAMING=ON
+
+      - name: Add GStreamer to PATH
+        shell: bash
+        run: |
+          gst=$(python3 .github/scripts/cmake_helper.py cache-var --build-dir "$RUNNER_TEMP/build" --name GStreamer_ROOT_DIR --required --output-key gst_root | sed -n 's/^gst_root=//p')
+          if [ -z "$gst" ]; then gst=$(grep -m1 '^GStreamer_ROOT_DIR' "$RUNNER_TEMP/build/CMakeCache.txt" | cut -d= -f2-); fi
+          echo "GStreamer: $gst"
+          echo "$gst/bin" >> "$GITHUB_PATH"
+
+      - name: Build
+        uses: ./.github/actions/cmake-build
+        with:
+          build-dir: ${{ runner.temp }}/build
+          build-type: Release
+
+      - name: Create installer
+        uses: ./.github/actions/cmake-install
+        with:
+          build-dir: ${{ runner.temp }}\build
+          build-type: Release
+
+      - name: Collect installer
+        shell: bash
+        run: |
+          mkdir -p out
+          f=$(ls "$RUNNER_TEMP"/build/*installer*.exe | head -1)
+          [ -n "$f" ] || { echo "::error::installer .exe not found"; ls "$RUNNER_TEMP/build"; exit 1; }
+          cp "$f" out/Telemetry-windows-x64-installer.exe
+          ls -la out
+
+      - name: Silent install test
+        shell: pwsh
+        run: |
+          $d = "$env:RUNNER_TEMP\telemetry-install"
+          Start-Process -FilePath out\Telemetry-windows-x64-installer.exe -ArgumentList "/S", "/D=$d" -Wait -NoNewWindow
+          $exe = Get-ChildItem -Path $d -Recurse -Filter *.exe | Where-Object { $_.Name -notmatch 'uninst' } | Select-Object -First 1
+          if (-not $exe) { Write-Error "no program installed in $d"; exit 1 }
+          Write-Host "installed: $($exe.FullName)"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Telemetry-windows-x64
+          path: out/Telemetry-windows-x64-installer.exe
+          if-no-files-found: error
+
+  macos:
+    name: macOS universal DMG
+    # Apple Silicon runner (builds a universal DMG). Not Intel: Homebrew dropped Intel macOS, so the
+    # GStreamer dependency step times out there. arm64 runners can queue; the job then just waits.
+    runs-on: ${{ vars.TELEMETRY_MACOS_RUNNER || 'macos-latest' }}
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout QGroundControl ${{ env.QGC_TAG }}
+        uses: actions/checkout@v5
+        with:
+          repository: mavlink/qgroundcontrol
+          ref: ${{ env.QGC_TAG }}
+          persist-credentials: false
+
+      - name: Checkout ISDC-27
+        uses: actions/checkout@v5
+        with:
+          path: isdc
+          persist-credentials: false
+
+      - name: Apply TeamMARS changes (telemetry/qgc)
+        run: |
+          cp -r isdc/telemetry/qgc/. .
+          rm -rf isdc
+
+      - name: Build Setup
+        uses: ./.github/actions/build-setup
+        with:
+          qt-host: mac
+          qt-arch: clang_64
+          build-type: Release
+          save-cache: 'false'
+
+      - name: Install Dependencies (GStreamer)
+        uses: ./.github/actions/install-dependencies
+
+      - name: Configure (unsigned)
+        uses: ./.github/actions/cmake-configure
+        with:
+          build-dir: ${{ runner.temp }}/build
+          build-type: Release
+          extra-args: -DQGC_MACOS_SIGN_WITH_IDENTITY=OFF
+
+      - name: Build
+        uses: ./.github/actions/cmake-build
+        with:
+          build-dir: ${{ runner.temp }}/build
+          build-type: Release
+
+      - name: Create app bundle + DMG
+        uses: ./.github/actions/cmake-install
+        with:
+          build-dir: ${{ runner.temp }}/build
+          build-type: Release
+
+      - name: Collect and check DMG
+        run: |
+          mkdir -p out
+          f=$(ls "$RUNNER_TEMP"/build/*.dmg | head -1)
+          [ -n "$f" ] || { echo "::error::DMG not found"; ls "$RUNNER_TEMP/build"; exit 1; }
+          cp "$f" out/Telemetry-macos-universal.dmg
+          hdiutil attach out/Telemetry-macos-universal.dmg -mountpoint /tmp/telemetry-dmg
+          app=$(ls -d /tmp/telemetry-dmg/*.app | head -1)
+          echo "app: $app"
+          lipo -info "$app"/Contents/MacOS/* | head -3
+          hdiutil detach /tmp/telemetry-dmg
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Telemetry-macos-universal
+          path: out/Telemetry-macos-universal.dmg
+          if-no-files-found: error
+
+  release:
+    name: Attach to release
+    if: startsWith(github.ref, 'refs/tags/telemetry-v')
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*

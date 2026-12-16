@@ -38,6 +38,13 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
+# OS-specific parts (camera list and names, capture backend, IPs, settings paths) come from the
+# platform layer at the repo root, so Vision runs the same on Linux, Windows and macOS
+sys.path.insert(0, os.path.dirname(HERE))
+try:
+    import teammars_platform as tp
+except ImportError:  # Vision copied out of the repo: Linux behaviour as before
+    tp = None
 PURPLE = (247, 46, 157)  # BGR of #9D2EF7
 SNOW = (250, 250, 255)  # BGR of #FFFAFA
 MODES = ("yolo", "motion", "edges", "off")
@@ -54,6 +61,11 @@ def parse_source(s: str):
 
 
 def device_name(n: int) -> str:
+    if tp:
+        for c in tp.list_cameras():
+            if c["index"] == n:
+                return c["name"]
+        return f"Camera {n}"
     try:
         with open(f"/sys/class/video4linux/video{n}/name") as f:
             return f.read().strip()
@@ -62,6 +74,9 @@ def device_name(n: int) -> str:
 
 
 def open_capture(src):
+    if isinstance(src, int) and tp:
+        # V4L2 / Media Foundation / AVFoundation with MJPG 1280x720@30 and a 1-frame buffer
+        return tp.open_camera(src, 1280, 720, 30)
     if isinstance(src, int):
         cap = cv2.VideoCapture(src, cv2.CAP_V4L2) if sys.platform.startswith("linux") else cv2.VideoCapture(src)
         # MJPG lets USB cameras and capture cards deliver 720p at 30 fps (raw YUYV often can't)
@@ -89,7 +104,14 @@ def test_frame(t: float):
 
 def probe_devices(skip: set) -> list[dict]:
     """Every camera on this laptop that gives a picture, with a thumbnail. Devices in `skip` are in use by us."""
-    if sys.platform.startswith("linux"):
+    names, paths = {}, {}
+    if tp:
+        cams = tp.list_cameras()
+        names = {c["index"]: c["name"] for c in cams}
+        paths = {c["index"]: c["path"] for c in cams}
+        # Windows/macOS: the name list can miss capture cards without a friendly name, so try a few more
+        nums = sorted(names) if tp.OS == "linux" else sorted(set(names) | set(range(max(len(names), 4))))
+    elif sys.platform.startswith("linux"):
         nums = sorted(int(p[10:]) for p in glob.glob("/dev/video*") if p[10:].isdigit())
     else:
         nums = list(range(5))
@@ -108,7 +130,8 @@ def probe_devices(skip: set) -> list[dict]:
             h, w = frame.shape[:2]
             th = cv2.resize(frame, (320, max(1, int(320 * h / w))))
             ok, jpg = cv2.imencode(".jpg", th, [cv2.IMWRITE_JPEG_QUALITY, 70])
-            found[n] = {"id": f"video{n}", "source": str(n), "name": device_name(n), "path": f"/dev/video{n}",
+            found[n] = {"id": f"video{n}", "source": str(n), "name": names.get(n) or device_name(n),
+                        "path": paths.get(n) or f"/dev/video{n}",
                         "res": [w, h], "thumb": "data:image/jpeg;base64," + base64.b64encode(jpg.tobytes()).decode()}
         finally:
             cap.release()
@@ -126,7 +149,8 @@ def telemetry_camera1_url() -> str:
     """Camera 1's network URL from Telemetry's settings, offered in the picker."""
     try:
         sec = False
-        with open(os.path.expanduser("~/.config/TeamMARS/Telemetry.ini")) as f:
+        ini = tp.app_config_file("TeamMARS", "Telemetry.ini") if tp else os.path.expanduser("~/.config/TeamMARS/Telemetry.ini")
+        with open(ini) as f:
             for line in f:
                 line = line.strip()
                 if line.startswith("["):
@@ -140,6 +164,8 @@ def telemetry_camera1_url() -> str:
 
 
 def lan_urls(port: int) -> list[str]:
+    if tp:
+        return [f"http://{ip}:{port}" for ip in tp.local_ips()]
     ips = []
     try:
         import psutil  # comes with ultralytics

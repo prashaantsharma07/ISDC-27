@@ -81,6 +81,49 @@ Your settings (camera URLs, map markers, flight data) are kept.
 To update later: `git -C ~/ISDC-27 pull` is enough for Vision and Ground Station; run the installer again
 after an update that changes packages.
 
+### Windows 11 and macOS
+
+The same apps run natively on Windows and macOS through a small platform layer (`teammars_platform/`),
+so a crew can mix Ubuntu, Windows and Mac laptops on one wired LAN. Online, once:
+
+**Windows 11** (PowerShell, not as admin; it asks once for the firewall):
+
+```powershell
+irm https://raw.githubusercontent.com/prashaantsharma07/ISDC-27/main/install.ps1 | iex
+```
+
+**macOS** (Terminal):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/prashaantsharma07/ISDC-27/main/install.sh | bash
+```
+
+Both install git and [uv](https://docs.astral.sh/uv/) if missing, clone to `~/ISDC-27`, set up Vision and
+the Ground Station, install the Telemetry build for that OS from the newest `telemetry-v*` release (if one
+exists), and add a **TeamMARS** icon (Start menu / ~/Applications) that opens the launcher: a page at
+http://localhost:8000 where you pick this laptop's role, start and stop apps, read their logs and see the
+laptop check. On an NVIDIA Windows laptop, set `$env:TEAMMARS_ROLE="front"` (or `down`) first so the
+CUDA build of PyTorch is used.
+
+The same commands work everywhere (`teammars.cmd` on Windows, `./teammars` on macOS/Linux):
+
+| Command | What it does |
+|---|---|
+| `teammars check` | OS, cameras, radio, IP addresses, ports, installed apps |
+| `teammars launcher` | the web menu at http://localhost:8000 |
+| `teammars run pilot` / `stop pilot` / `status` | start, stop and watch any app in `teammars.toml` |
+| `teammars install all [--role front]` | (re)install the Python environments |
+| `teammars firewall` | let the other laptops reach this one (admin) |
+
+Hardware: the 433 MHz radio is a COM port on Windows and `/dev/cu.usbserial-*` on macOS, and is found
+automatically (CH340 radios need the WCH driver on Windows). USB capture cards are standard UVC devices
+on all three systems; macOS asks once for Camera access. Docker is optional and only useful for the
+Mission role on Windows/macOS (no USB pass-through there): see [`docker/`](docker/docker-compose.yml).
+Adding an app or role means one entry in [`teammars.toml`](teammars.toml); see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+**Full guide:** [docs/MULTIPLATFORM.md](docs/MULTIPLATFORM.md): how it works, setup per OS and per role,
+everyday commands, what to do when a feature is added, releasing Telemetry, troubleshooting.
+
 ---
 
 ## Telemetry

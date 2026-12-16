@@ -1,0 +1,83 @@
+# TeamMARS app manifest: WHAT each app is. HOW to run it on Linux, Windows or macOS lives in
+# teammars_platform/ and teammars.py, so adding a feature or a role only means editing this file.
+#
+#   python3 teammars.py list            (Windows: teammars list   macOS/Linux: ./teammars list)
+#
+# projects = a folder with its own Python environment and installer
+# apps     = something you start: `teammars run <app>`
+#   run    = command inside the project folder, run with the project's Python ("python" = that Python)
+#   tcp/udp = ports it listens on (opened in the firewall by `teammars install`, checked before start)
+#   needs  = hardware it uses: camera, serial, gpu (optional), display
+#   open   = page opened when it is ready;  health = URL that answers when it runs
+
+[projects.vision]
+dir = "vision"
+venv = ".venv"
+requirements = "requirements.txt"
+extra_index = "https://download.pytorch.org/whl/cpu"
+after_install = ["python", "-I", "-c", "from ultralytics import YOLO; YOLO('yolo11n.pt')"]
+setup.linux = ["bash", "setup.sh"]          # the existing installer, unchanged
+
+[projects.ground_station]
+dir = "ground_station"
+venv = ".venv"
+setup.linux = ["bash", "setup.sh", "all"]   # the existing installers, unchanged
+setup.windows = ["cmd", "/c", "setup.bat", "{role}"]
+requirements = "requirements.txt"           # macOS: generic install from requirements.txt
+
+[apps.vision]
+title = "Vision (YOLO)"
+project = "vision"
+run = ["python", "-I", "teammars_vision.py", "--no-browser"]
+tcp = [8090]
+needs = ["camera"]
+open = "http://localhost:8090/"
+health = "http://localhost:8090/"
+
+[apps.pilot]
+title = "Ground Station: Pilot"
+project = "ground_station"
+run = ["python", "gs.py", "pilot"]
+tcp = [8080]
+udp = [47800]
+needs = ["serial"]
+open = "http://localhost:8080/pilot"
+health = "http://localhost:8080/pilot"
+
+[apps.mission]
+title = "Ground Station: Mission"
+project = "ground_station"
+run = ["python", "gs.py", "mission"]
+tcp = [8080]
+udp = [47800]
+open = "http://localhost:8080/mission"
+health = "http://localhost:8080/mission"
+
+[apps.front]
+title = "Ground Station: Front camera"
+project = "ground_station"
+run = ["python", "gs.py", "front"]
+tcp = [8090]
+udp = [47800]
+needs = ["camera", "gpu?", "display"]
+health = "http://localhost:8090/health"
+
+[apps.down]
+title = "Ground Station: Down camera"
+project = "ground_station"
+run = ["python", "gs.py", "down"]
+tcp = [8090]
+udp = [47800]
+needs = ["camera", "gpu?", "display"]
+health = "http://localhost:8090/health"
+
+[apps.telemetry]
+title = "Telemetry (QGroundControl)"
+needs = ["display"]
+run.linux = ["~/TeamMARS/Telemetry_3.0/AppRun"]
+# Windows/macOS: the GitHub Actions builds (.github/workflows/telemetry-desktop.yml), put in place by
+# install.ps1 / install.sh from the newest "telemetry-v*" release.
+run.windows = ["{data}/Telemetry/*.exe"]
+run.macos = ["~/Applications/Telemetry.app/Contents/MacOS/*"]
+missing.windows = "Telemetry is not installed: run install.ps1 again once a telemetry-v* release exists, or use stock QGroundControl (the Pilot role forwards telemetry to UDP 14550)"
+missing.macos = "Telemetry is not installed: run install.sh again once a telemetry-v* release exists, or use stock QGroundControl (the Pilot role forwards telemetry to UDP 14550)"
