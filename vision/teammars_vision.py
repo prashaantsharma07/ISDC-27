@@ -182,6 +182,171 @@ def lan_urls(port: int) -> list[str]:
     return [f"http://{ip}:{port}" for ip in dict.fromkeys(ips)]
 
 
+# ------------------------------------------------------------------ drone telemetry (MAVLink over USB)
+TELEM_FIELDS = {"alt": "Height above ground", "volt": "Battery voltage", "curr": "Current",
+                "gs": "Ground speed", "climb": "Climb rate", "hdg": "Heading", "gps": "GPS", "mode": "Flight mode"}
+BAUDS = (57600, 115200, 921600, 9600, 19200, 38400, 230400, 460800)
+
+
+def serial_ports() -> list[dict]:
+    """USB serial ports: telemetry radio (FTDI / CP210x / CH340) or the Pixhawk's own USB cable."""
+    try:
+        from serial.tools import list_ports
+    except ImportError:
+        return []
+    return [{"device": p.device, "name": p.description or p.device} for p in list_ports.comports() if p.vid is not None]
+
+
+class Mav:
+    """Read-only MAVLink link: we never send heartbeats, so we can't hide a dead GCS from the autopilot's failsafe."""
+
+    RNG_MAX = 7.0  # use the down rangefinder below this height, else height above home (same as the ground station)
+
+    def __init__(self):
+        self.conn, self.port, self.baud, self.gen = None, "", 57600, 0
+        self.fields = ["alt", "volt"]
+        self.sysid, self.vehicle, self.error = 0, "", ""
+        self.last_hb = self.last_rx = 0.0
+        self.v: dict = {}
+
+    @staticmethod
+    def _open(port, baud):
+        os.environ.setdefault("MAVLINK20", "1")
+        from pymavlink import mavutil
+
+        return mavutil.mavlink_connection(port, baud=baud, source_system=255, source_component=191)
+
+    def connect(self, port: str, baud: int) -> bool:
+        """Open the port and wait up to 5 s for the autopilot's heartbeat: that heartbeat is the verification."""
+        from pymavlink import mavutil
+
+        self.close()
+        self.port, self.baud, self.error, self.v = port, baud, "", {}
+        try:
+            conn = self._open(port, baud)
+        except Exception as e:
+            self.error = f"could not open {port}: {e}"
+            return False
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            hb = conn.recv_match(type="HEARTBEAT", blocking=True, timeout=max(0.1, deadline - time.time()))
+            if hb and hb.type != mavutil.mavlink.MAV_TYPE_GCS and hb.autopilot != mavutil.mavlink.MAV_AUTOPILOT_INVALID:
+                break
+        else:
+            conn.close()
+            self.error = (f"no heartbeat on {port} at {baud} baud: drone powered? right baud (radio 57600, "
+                          f"Pixhawk USB 115200)? Another program (QGC, Telemetry) holding the port?")
+            return False
+        self.sysid, self.last_hb = hb.get_srcSystem(), time.time()
+        self.vehicle = mavutil.mavlink.enums["MAV_TYPE"][hb.type].name.replace("MAV_TYPE_", "").title()
+        self.conn = conn
+        self._request(conn)
+        threading.Thread(target=self._run, args=(conn, self.gen), daemon=True).start()
+        return True
+
+    def close(self):
+        self.gen += 1  # tells the reader thread of the old link to stop
+        conn, self.conn = self.conn, None
+        if conn:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+    def _request(self, conn):
+        """Ask the autopilot to stream: everything at 4 Hz, height and battery messages faster."""
+        from pymavlink import mavutil
+
+        try:
+            conn.mav.request_data_stream_send(self.sysid, 1, mavutil.mavlink.MAV_DATA_STREAM_ALL, 4, 1)
+            for msg_id, hz in ((33, 10), (132, 10), (173, 10), (1, 2)):  # GLOBAL_POSITION_INT, rangefinders, SYS_STATUS
+                conn.mav.command_long_send(self.sysid, 1, mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL, 0,
+                                           msg_id, int(1e6 / hz), 0, 0, 0, 0, 0)
+        except Exception:
+            pass
+
+    def _run(self, conn, gen):
+        last_req = time.time()
+        while self.gen == gen:
+            try:
+                if self.last_rx and time.time() - self.last_rx > 3 and self.port.startswith("/dev/") \
+                        and not os.path.exists(self.port):
+                    raise OSError(f"{self.port} unplugged")
+                m = conn.recv_match(blocking=True, timeout=1)
+            except Exception as e:  # USB unplugged / radio reset: keep retrying the same port for the whole flight
+                self.error = f"link lost: {e}; reconnecting…"
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+                time.sleep(2)
+                try:
+                    new = self._open(self.port, self.baud)
+                except Exception:
+                    continue
+                if self.gen != gen:  # disconnected while we slept
+                    new.close()
+                    return
+                conn = self.conn = new
+                self._request(conn)
+                continue
+            now = time.time()
+            if m is not None and m.get_type() != "BAD_DATA":
+                self._update(m, now)
+            if now - last_req > 10 and now - self.last_hb < 3:  # re-ask: the autopilot forgets after a reboot
+                last_req = now
+                self._request(conn)
+
+    def _update(self, m, now):
+        from pymavlink import mavutil
+
+        v, typ = self.v, m.get_type()
+        self.last_rx = now
+        if m.get_srcSystem() != self.sysid:
+            return
+        if typ == "HEARTBEAT":
+            if m.type == mavutil.mavlink.MAV_TYPE_GCS:
+                return
+            self.last_hb, self.error = now, ""
+            v["armed"] = bool(m.base_mode & mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED)
+            try:
+                v["mode"] = mavutil.mode_string_v10(m)
+            except Exception:
+                v["mode"] = str(m.custom_mode)
+        elif typ == "GLOBAL_POSITION_INT":
+            v["rel_alt"] = m.relative_alt / 1000.0
+            v["climb"] = -m.vz / 100.0
+            if m.hdg != 65535:
+                v["hdg"] = m.hdg / 100.0
+        elif typ == "VFR_HUD":
+            v["gs"], v["climb"], v["hdg"] = m.groundspeed, m.climb, m.heading
+        elif typ == "SYS_STATUS":
+            if m.voltage_battery not in (0, 65535):
+                v["volt"] = m.voltage_battery / 1000.0
+            if m.current_battery != -1:
+                v["curr"] = m.current_battery / 100.0
+        elif typ == "GPS_RAW_INT":
+            v["fix"], v["sats"] = m.fix_type, m.satellites_visible
+        elif typ == "DISTANCE_SENSOR" and m.orientation == 25:  # pointing down
+            d = m.current_distance / 100.0
+            v["rng"], v["rng_t"] = (d if m.min_distance / 100.0 <= d <= m.max_distance / 100.0 else None), now
+        elif typ == "RANGEFINDER":
+            v["rng"], v["rng_t"] = m.distance, now
+        # height above ground: down rangefinder while it is fresh and in range, else height above home (baro/EKF)
+        if v.get("rng") is not None and now - v.get("rng_t", 0) < 1.0 and v["rng"] < self.RNG_MAX:
+            v["alt"], v["alt_src"] = v["rng"], "rangefinder"
+        elif "rel_alt" in v:
+            v["alt"], v["alt_src"] = v["rel_alt"], "above home"
+
+    def state(self):
+        now = time.time()
+        connected = self.conn is not None and now - self.last_hb < 3
+        return {"on": self.conn is not None, "connected": connected, "port": self.port, "baud": self.baud,
+                "sysid": self.sysid, "vehicle": self.vehicle, "error": self.error,
+                "hb_age": round(now - self.last_hb, 1) if self.last_hb else None,
+                "fields": self.fields, "values": {k: v for k, v in self.v.items() if k != "rng_t"}}
+
+
 # ------------------------------------------------------------------ AI
 class Yolo:
     """One model shared by all feeds (the CPU is shared anyway); loaded on first use."""
@@ -389,6 +554,7 @@ class Vision:
         self.feeds: dict[str, Feed] = {}
         self.lock = threading.Lock()
         self.net_count = 0
+        self.mav = Mav()
 
     def start(self, source: str, mode: str | None = None) -> Feed:
         src = parse_source(source)
@@ -415,7 +581,8 @@ class Vision:
 
     def state(self):
         return {"feeds": [f.state() for f in list(self.feeds.values())], "urls": lan_urls(self.port),
-                "port": self.port, "telemetry_url": telemetry_camera1_url()}
+                "port": self.port, "telemetry_url": telemetry_camera1_url(), "mavlink": self.mav.state(),
+                "telem_fields": TELEM_FIELDS}
 
 
 def make_handler(app: Vision):
@@ -487,6 +654,10 @@ def make_handler(app: Vision):
                     return self._json([])
                 skip = {f.src for f in app.feeds.values() if isinstance(f.src, int)}
                 return self._json(probe_devices(skip))
+            if path == "/api/telemetry":  # polled 5x a second by the viewers' overlay
+                return self._json(app.mav.state())
+            if path == "/api/serial":
+                return self._json(serial_ports() if self._local() else [])
             if path == "/stream.mjpg":
                 feed = next(iter(app.feeds.values()), None)
                 return self._stream(feed) if feed else self.send_error(404, "no camera running")
@@ -523,6 +694,20 @@ def make_handler(app: Vision):
                 return self._json({"error": "only on the laptop that runs Vision"}, 403)
             if parts == ["api", "start"] and str(body.get("source", "")).strip():
                 return self._json(app.start(str(body["source"]), body.get("mode")).state())
+            if parts == ["api", "mavlink"]:
+                if "fields" in body:
+                    app.mav.fields = [f for f in TELEM_FIELDS if f in (body["fields"] or [])]
+                if body.get("disconnect"):
+                    app.mav.close()
+                elif str(body.get("port", "")).strip():
+                    try:
+                        baud = int(body.get("baud") or 57600)
+                    except (TypeError, ValueError):
+                        return self._json({"error": "bad baud"}, 400)
+                    if baud not in BAUDS:
+                        return self._json({"error": "bad baud"}, 400)
+                    app.mav.connect(str(body["port"]).strip(), baud)
+                return self._json(app.mav.state())
             if parts[:2] == ["api", "stop"] and len(parts) == 3:
                 app.stop(parts[2])
                 return self._json({"ok": True})

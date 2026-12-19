@@ -24,6 +24,10 @@
   .net { display: flex; gap: 8px; } .net input { flex: 1; font: inherit; color: var(--snow); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
   .share { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
   code { font: 14px ui-monospace, monospace; color: var(--snow); } .dim { color: var(--dim); font-size: 13px; }
+  .net select { font: inherit; color: var(--snow); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+  .ok { color: #2ecc71; } .bad { color: #ff8a80; }
+  .checks { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 6px; } .checks label { cursor: pointer; }
+  .checks input { accent-color: var(--purple); }
   .badge { font-size: 11px; background: var(--purple); border-radius: 4px; padding: 1px 6px; margin-left: 6px; }
 </style>
 </head>
@@ -34,6 +38,23 @@
     <button id="rescan" class="host">↻ Scan again</button>
     <button id="quit" class="host">Quit Vision</button>
   </header>
+
+  <h2 class="host">Drone telemetry (MAVLink over USB)</h2>
+  <div class="share host">
+    <form class="net" id="mavform">
+      <input id="mavport" list="mavports" placeholder="/dev/ttyUSB0" aria-label="Serial port of the telemetry radio or Pixhawk">
+      <datalist id="mavports"></datalist>
+      <select id="mavbaud" aria-label="Baud rate">
+        <option value="57600">57600 (radio)</option><option value="115200">115200 (Pixhawk USB)</option><option value="921600">921600</option>
+      </select>
+      <button class="primary" id="mavbtn">Connect</button>
+    </form>
+    <div id="mavstatus" class="dim" style="margin-top:8px" role="status"></div>
+    <div id="mavpick" style="display:none; margin-top:12px">
+      <div class="dim">Show on every camera feed (stays on screen for the whole flight):</div>
+      <div class="checks" id="mavchecks"></div>
+    </div>
+  </div>
 
   <h2>Running feeds</h2>
   <div class="cards" id="running"><div class="dim">None yet. Start a camera below.</div></div>
@@ -104,7 +125,7 @@ async function scan() {
     : '<div class="dim">No free camera found. Plug in the capture card / webcam and press “Scan again”. Cameras already running are listed above.</div>';
 }
 $("devices").onclick = e => e.target.dataset.src && start(e.target.dataset.src, e.target.dataset.mode);
-$("rescan").onclick = scan;
+$("rescan").onclick = () => { scan(); mavPorts(); };
 $("netform").onsubmit = e => { e.preventDefault(); const u = $("neturl").value.trim(); if (u) start(u); };
 $("quit").onclick = async () => {
   if (!confirm("Stop every camera feed and quit Vision? Other laptops watching will lose the picture.")) return;
@@ -112,17 +133,64 @@ $("quit").onclick = async () => {
   document.body.innerHTML = '<main><h1>Vision stopped.</h1><p class="dim">Start it again from the dock.</p></main>';
 };
 
+// ---------- drone telemetry: 1) connect + verify the heartbeat, 2) choose what stays on the feed
+let mavBusy = false, mavChecksDone = false;
+async function mavPost(body) {
+  const r = await fetch("/api/mavlink", { method: "POST", body: JSON.stringify(body) });
+  // the page is read from disk on every load, the server only at start: an older Vision answers 404 here
+  const j = r.status === 404 ? { error: "This Vision was started before the telemetry update: press “Quit Vision”, then start it again from the dock." } : await r.json();
+  if (!r.ok) alert(j.error || "failed");
+  return j;
+}
+async function mavPorts() {
+  const ports = await (await fetch("/api/serial")).json();
+  $("mavports").innerHTML = ports.map(p => `<option value="${esc(p.device)}">${esc(p.name)}</option>`).join("");
+  if (!$("mavport").value && ports.length) $("mavport").value = ports[0].device;
+}
+function renderMav(m) {
+  if (mavBusy) return;
+  $("mavbtn").textContent = m.on ? "Disconnect" : "Connect";
+  $("mavport").disabled = $("mavbaud").disabled = m.on;
+  if (m.on) { $("mavport").value = m.port; $("mavbaud").value = m.baud; }
+  $("mavstatus").innerHTML = m.connected
+    ? `<span class="ok">✓ Connected</span> · ${esc(m.vehicle)}, system ${m.sysid} · ${esc(m.port)} @ ${m.baud} · heartbeat OK`
+    : m.on ? `<span class="bad">⚠ No heartbeat for ${m.hb_age} s</span> · ${esc(m.error || "waiting for the drone…")}`
+    : m.error ? `<span class="bad">✗ ${esc(m.error)}</span>`
+    : "Not connected. Plug in the telemetry radio (or the Pixhawk USB cable), pick its port and press Connect.";
+  $("mavpick").style.display = m.on ? "" : "none";
+  if (!mavChecksDone) {
+    mavChecksDone = true;
+    $("mavchecks").innerHTML = Object.entries(state.telem_fields).map(([k, name]) =>
+      `<label><input type="checkbox" value="${k}" ${m.fields.includes(k) ? "checked" : ""}> ${esc(name)}</label>`).join("");
+  }
+}
+$("mavchecks").onchange = () => mavPost({ fields: [...document.querySelectorAll("#mavchecks input:checked")].map(c => c.value) });
+$("mavform").onsubmit = async e => {
+  e.preventDefault();
+  if (state.mavlink.on) { renderMav(await mavPost({ disconnect: true })); return; }
+  const port = $("mavport").value.trim();
+  if (!port) return alert("Pick the serial port first");
+  mavBusy = true; $("mavbtn").disabled = true;
+  $("mavstatus").textContent = `Connecting to ${port}… waiting for the drone's heartbeat (up to 5 s)`;
+  const m = await mavPost({ port, baud: +$("mavbaud").value });
+  mavBusy = false; $("mavbtn").disabled = false;
+  if (!m.fields) { $("mavstatus").innerHTML = `<span class="bad">✗ ${esc(m.error)}</span>`; return; }
+  state.mavlink = m; renderMav(m);
+};
+
 async function refresh() {
   state = await (await fetch("/api/state")).json();
   document.querySelectorAll(".host").forEach(el => el.style.display = state.local ? "" : "none");
   if (state.telemetry_url && !$("neturl").value) $("neturl").value = state.telemetry_url;
   renderRunning();
+  if (state.local && state.mavlink) renderMav(state.mavlink);
+  else if (state.local) $("mavstatus").innerHTML = '<span class="bad">✗ This Vision was started before the telemetry update: press “Quit Vision”, then start it again from the dock.</span>';
   $("share").innerHTML = state.urls.length
     ? "On the same network, open: " + state.urls.map(u => `<div><code>${esc(u)}/</code></div>`).join("") +
       '<div class="dim" style="margin-top:6px">Each camera has its own page: <code>…/cam/video0</code>, <code>…/cam/video2</code>, …</div>'
     : '<span class="dim">This laptop is not on a network.</span>';
 }
-refresh().then(scan);
+refresh().then(() => { scan(); if (state.local) mavPorts(); });
 setInterval(refresh, 3000);
 </script>
 </body>

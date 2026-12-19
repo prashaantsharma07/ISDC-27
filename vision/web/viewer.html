@@ -16,9 +16,18 @@
          font: 12px/1.6 ui-monospace, monospace; pointer-events: none; transition: opacity .3s; white-space: nowrap; }
   #hud .dot { color: #2ecc71; } #hud.bad .dot { color: #e74c3c; }
   body.nohud #hud { opacity: 0; }
+  /* drone telemetry: always on (not hidden by Info / Tab), never flipped with the picture */
+  #telem { position: fixed; left: 10px; bottom: 10px; display: none; flex-wrap: wrap; gap: 4px 18px; max-width: calc(100% - 20px);
+           padding: 6px 12px; border-radius: 8px; background: rgba(10, 10, 15, .6); border: 1px solid transparent; pointer-events: none;
+           text-shadow: 0 1px 2px #000; z-index: 1; transition: right .2s ease; }
+  body.open #telem { max-width: calc(100% - var(--w) - 20px); }
+  #telem .t { display: flex; flex-direction: column; } #telem b { font: 700 26px/1.15 ui-monospace, monospace; }
+  #telem span { color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+  #telem.lost { border-color: #e74c3c; } #telem.lost .t { opacity: .45; }
+  #telem .warn { color: #ff8a80; font-weight: 700; align-self: center; }
   #msg { position: fixed; inset: 0; display: none; place-items: center; color: var(--dim); font-size: 18px; pointer-events: none; }
   #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity .25s; }
-  #toast { position: fixed; bottom: 16px; left: 16px; padding: 8px 14px; border-radius: 6px; background: var(--panel); border: 1px solid var(--purple);
+  #toast { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); padding: 8px 14px; border-radius: 6px; background: var(--panel); border: 1px solid var(--purple);
            opacity: 0; transition: opacity .3s; pointer-events: none; }
   #tab { position: fixed; top: 50%; right: 0; transform: translateY(-50%); width: 26px; height: 72px; border: 1px solid var(--line); border-right: 0;
          border-radius: 8px 0 0 8px; background: var(--panel); color: var(--snow); cursor: pointer; font-size: 16px; transition: right .2s ease; z-index: 3; }
@@ -52,6 +61,7 @@
 <div id="stage"><img id="feed" alt="camera feed"></div>
 <div id="msg"></div>
 <div id="hud"><span class="dot">●</span> <span id="hudtext">connecting…</span></div>
+<div id="telem" aria-live="off"></div>
 <div id="flash"></div>
 <div id="toast" role="status"></div>
 <button id="tab" title="Controls (Tab)" aria-label="Show or hide controls">⚙</button>
@@ -222,9 +232,35 @@ async function poll() {
   } catch (e) { $("hud").classList.add("bad"); $("hudtext").textContent = "Vision not reachable"; }
   setTimeout(poll, 1000);
 }
+// ---------- drone telemetry overlay (fields chosen on the camera list page), 5 updates a second
+const FIX = ["no GPS", "no fix", "2D fix", "3D fix", "DGPS", "RTK float", "RTK fixed"];
+const n = (x, d) => x == null ? "—" : x.toFixed(d);
+const TELEM = {
+  alt:   v => [`${n(v.alt, 1)} m`, "height · " + (v.alt_src || "")],
+  volt:  v => [`${n(v.volt, 2)} V`, "battery"],
+  curr:  v => [`${n(v.curr, 1)} A`, "current"],
+  gs:    v => [`${n(v.gs, 1)} m/s`, "ground speed"],
+  climb: v => [v.climb == null ? "—" : `${v.climb >= 0 ? "↑" : "↓"}${Math.abs(v.climb).toFixed(1)} m/s`, "climb"],
+  hdg:   v => [v.hdg == null ? "—" : `${Math.round(v.hdg)}°`, "heading"],
+  gps:   v => [v.sats == null ? "—" : `${v.sats} sats`, "gps · " + (FIX[v.fix] || "")],
+  mode:  v => [v.mode || "—", v.armed ? "armed" : "disarmed"],
+};
+async function pollTelem() {
+  let m = null;
+  try { m = await (await fetch("/api/telemetry")).json(); } catch (e) { m = { on: true, connected: false, error: "Vision not reachable", fields: [], values: {} }; }
+  const box = $("telem");
+  box.style.display = m.on && m.fields.length ? "flex" : "none";
+  if (m.on) {
+    box.classList.toggle("lost", !m.connected);
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    box.innerHTML = (m.connected ? "" : `<div class="warn">TELEMETRY LOST${m.hb_age != null ? " · " + m.hb_age.toFixed(0) + " s" : ""}</div>`) +
+      m.fields.filter(k => TELEM[k]).map(k => { const [val, lbl] = TELEM[k](m.values); return `<div class="t"><b>${esc(val)}</b><span>${esc(lbl)}</span></div>`; }).join("");
+  }
+  setTimeout(pollTelem, 200);
+}
 applyLut(); applyFlip(); applyPanel();
 $("feed").src = streamUrl();
-poll();
+poll(); pollTelem();
 </script>
 </body>
 </html>
