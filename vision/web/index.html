@@ -137,7 +137,8 @@ $("quit").onclick = async () => {
 let mavBusy = false, mavChecksDone = false;
 async function mavPost(body) {
   const r = await fetch("/api/mavlink", { method: "POST", body: JSON.stringify(body) });
-  const j = await r.json();
+  // the page is read from disk on every load, the server only at start: an older Vision answers 404 here
+  const j = r.status === 404 ? { error: "This Vision was started before the telemetry update: press “Quit Vision”, then start it again from the dock." } : await r.json();
   if (!r.ok) alert(j.error || "failed");
   return j;
 }
@@ -173,6 +174,7 @@ $("mavform").onsubmit = async e => {
   $("mavstatus").textContent = `Connecting to ${port}… waiting for the drone's heartbeat (up to 5 s)`;
   const m = await mavPost({ port, baud: +$("mavbaud").value });
   mavBusy = false; $("mavbtn").disabled = false;
+  if (!m.fields) { $("mavstatus").innerHTML = `<span class="bad">✗ ${esc(m.error)}</span>`; return; }
   state.mavlink = m; renderMav(m);
 };
 
@@ -181,7 +183,8 @@ async function refresh() {
   document.querySelectorAll(".host").forEach(el => el.style.display = state.local ? "" : "none");
   if (state.telemetry_url && !$("neturl").value) $("neturl").value = state.telemetry_url;
   renderRunning();
-  if (state.local) renderMav(state.mavlink);
+  if (state.local && state.mavlink) renderMav(state.mavlink);
+  else if (state.local) $("mavstatus").innerHTML = '<span class="bad">✗ This Vision was started before the telemetry update: press “Quit Vision”, then start it again from the dock.</span>';
   $("share").innerHTML = state.urls.length
     ? "On the same network, open: " + state.urls.map(u => `<div><code>${esc(u)}/</code></div>`).join("") +
       '<div class="dim" style="margin-top:6px">Each camera has its own page: <code>…/cam/video0</code>, <code>…/cam/video2</code>, …</div>'
