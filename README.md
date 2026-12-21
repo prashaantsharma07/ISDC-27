@@ -1,25 +1,29 @@
-<p align="center"><img src="brand/MARS_logo_256.png" width="170" alt="TeamMARS logo"></p>
+<p align="center"><img src="brand/MARS_logo_256.png" width="150" alt="TeamMARS logo"></p>
 
 <h1 align="center">TeamMARS Ground Station Suite</h1>
 <p align="center"><b>Mechatronics and Robotics Society · Thapar Institute of Engineering and Technology, Patiala</b><br>
-Built for <b>Garud 2.0</b>, our drone for the <b>International Space Drone Challenge (ISDC)</b>.</p>
+The software our crew flies <b>Garud 2.0</b> with at the <b>International Space Drone Challenge (ISDC)</b>.</p>
 
 <p align="center">
-<img src="brand/telemetry_icon.png" width="80" alt="Telemetry icon">&nbsp;&nbsp;&nbsp;
-<img src="brand/vision_icon.png" width="80" alt="Vision (YOLO) icon">&nbsp;&nbsp;&nbsp;
-<img src="brand/MARS_logo_128.png" width="80" alt="Ground Station icon">
+<img src="brand/telemetry_icon.png" width="72" alt="Telemetry icon">&nbsp;&nbsp;&nbsp;
+<img src="brand/vision_icon.png" width="72" alt="Vision (YOLO) icon">&nbsp;&nbsp;&nbsp;
+<img src="brand/MARS_logo_128.png" width="72" alt="Ground Station icon">
 </p>
+<p align="center"><b>Telemetry</b> · pilot-first ground control &nbsp;|&nbsp; <b>Vision (YOLO)</b> · every camera full screen on every laptop, AI on the feed, a live 3D flight view &nbsp;|&nbsp; <b>Ground Station</b> · the four-laptop crew setup</p>
 
-<p align="center"><b>Telemetry</b> · pilot-first ground control &nbsp;|&nbsp; <b>Vision (YOLO)</b> · every camera, full screen, on every laptop, plus a live 3D flight view &nbsp;|&nbsp; <b>Ground Station</b> · the four-laptop crew setup</p>
-
-<p align="center"><i>Fifteen minutes, one manually flown drone, two FPV cameras, a 433 MHz radio, and no second chances.<br>
-Every feature here exists because something went wrong, or could have, in that window.</i></p>
-
-<!-- PHOTO (hero): the crew at the base station, or Telemetry + Vision running on real FPV footage.
-<p align="center"><img src="docs/images/live_hero.jpg" width="900" alt="TeamMARS ground station in use"></p>
--->
-
-![Telemetry v3.0 connected to the drone, both camera panels live](docs/images/after_connected_cameras.jpg)
+<table>
+<tr>
+<td width="46%"><img src="docs/images/field_night_flight.jpg" alt="Garud flying at night over the crew, ground station laptops on the ground"></td>
+<td>
+<p><i>Fifteen minutes. One manually flown drone. Two FPV cameras, a 433 MHz telemetry radio, an offline venue, and no second chances.</i></p>
+<p>Every feature in this repo exists because something went wrong in that window, or could have: a camera feed that froze, a radio that dropped out and never came back, a battery that said 100 % on an empty pack, a pilot flying blind with no way home.</p>
+<p>So we built our own ground station around the crew and the mission, and tested it where it counts: in the field, at night, with Garud in the air.</p>
+<p><b>Field test, night flight:</b> both FPV feeds live on the ground station, then Garud overhead.</p>
+<p><img src="docs/media/field_test_night.gif" width="100%" alt="Night field test: both FPV feeds on the laptop, then the drone flying"><br>
+<a href="docs/media/field_test_night.mp4">▶ Watch the full clip</a></p>
+</td>
+</tr>
+</table>
 
 ---
 
@@ -27,16 +31,15 @@ Every feature here exists because something went wrong, or could have, in that w
 
 1. [The mission and what made it hard](#the-mission-and-what-made-it-hard)
 2. [What we built, problem by problem](#what-we-built-problem-by-problem)
-3. [Install (Ubuntu, Windows, macOS)](#install)
-4. [Telemetry](#telemetry)
-5. [Vision (YOLO)](#vision-yolo)
-6. [3D flight view: flying home blind](#3d-flight-view-flying-home-blind)
-7. [Ground Station](#ground-station)
-8. [When a link drops: reconnecting by design](#when-a-link-drops-reconnecting-by-design)
-9. [Troubleshooting](#troubleshooting)
-10. [Measured, not guessed](#measured-not-guessed)
-11. [Safer parameters](#safer-parameters)
-12. [What is in this repo](#what-is-in-this-repo) · [Rebuild](#rebuild-from-source) · [Credits](#credits-and-licence)
+3. [Garud 2.0, the drone](#garud-20-the-drone)
+4. [Install (Ubuntu, Windows, macOS)](#install)
+5. [Telemetry](#telemetry)
+6. [Vision (YOLO)](#vision-yolo)
+7. [3D flight view: flying home blind](#3d-flight-view-flying-home-blind)
+8. [Ground Station](#ground-station)
+9. [When a link drops: reconnecting by design](#when-a-link-drops-reconnecting-by-design)
+10. [Troubleshooting](#troubleshooting) · [Measured](#measured-not-guessed) · [Safer parameters](#safer-parameters)
+11. [What is in this repo](#what-is-in-this-repo) · [Rebuild](#rebuild-from-source) · [The team](#the-team) · [Credits](#credits-and-licence)
 
 ---
 
@@ -85,6 +88,22 @@ into these problems:
 **Nothing here flies the drone.** No app changes anything on the drone unless you press a button that says so
 (Upload, slide to confirm, Takeoff). Vision's telemetry link is **read-only**: it never sends heartbeats, so it
 cannot hide a lost ground station from the autopilot's failsafe.
+
+---
+
+## Garud 2.0, the drone
+
+<table>
+<tr>
+<td width="38%"><img src="docs/images/garud.jpg" alt="Garud 2.0 quadcopter in the lab"></td>
+<td><img src="docs/images/garud_wiring.jpg" alt="Garud 2.0 wiring: Pixhawk 6C, GPS, radios, two FPV cameras and transmitters, receivers, sensor PCB, servo, power"></td>
+</tr>
+</table>
+
+ZD550 quad, ~2 kg, **Pixhawk 6C Pro** running ArduCopter on a **4S LiPo**. Two FPV cameras (**B19** front, **Caddx Ratel**
+down) on two **Zeus HGLRC** 5.8 GHz transmitters, received by two **RC832H** receivers into USB capture cards on the
+ground station. A **433 MHz telemetry radio** pair, an **M9N GPS**, two **FlySky FS-iA6B** receivers (pilot and
+co-pilot), a **servo** for the payload jaw, and our **sensor PCB** on TELEM3 for the atmospheric readings.
 
 ---
 
@@ -152,8 +171,11 @@ Full guide: [docs/MULTIPLATFORM.md](docs/MULTIPLATFORM.md). Adding an app or rol
 
 ## Telemetry
 
+![Telemetry live: satellite map, attitude and compass, both camera panels with YOLO boxes on camera 2](docs/images/telemetry_live.jpg)
+
 A pilot-first ground control station: our modified **QGroundControl 5.1.5**. We changed only the interface;
-MAVLink, flight modes, parameters and safety checks are QGroundControl's own.
+MAVLink, flight modes, parameters and safety checks are QGroundControl's own. Above: the live app in the lab,
+camera 2 running Vision (YOLO).
 
 | | Stock QGroundControl 5.1.5 | **Telemetry v3.0** |
 |---|---|---|
@@ -165,14 +187,6 @@ MAVLink, flight modes, parameters and safety checks are QGroundControl's own.
 | **AI on the camera** | None | Panel 2 shows **Vision (YOLO)** by default (`http://127.0.0.1:8090/stream.mjpg`) |
 | **Look** | Flat grey | **Black, purple and snow white**, no blur, so **no FPS cost**; safety colours untouched |
 
-| Stock layout | Telemetry v3.0 |
-|---|---|
-| ![before](docs/images/before_stock_layout.jpg) | ![after](docs/images/after_connected_cameras.jpg) |
-
-| Flight modes open upward from the status bar | Takeoff: confirm in the bar, altitude slider on the right |
-|---|---|
-| ![modes](docs/images/after_mode_menu_opens_up.jpg) | ![takeoff](docs/images/after_takeoff_confirm.jpg) |
-
 **With the Ground Station on the same laptop:** the Pilot role owns the radio and passes everything on over UDP
 14550. In Telemetry turn **off** serial auto-connect (**Application Settings → Comm Links**: "SiK Radio",
 "Pixhawk", "USB" off, "UDP" on). Two programs reading one radio each get half the data.
@@ -181,9 +195,8 @@ MAVLink, flight modes, parameters and safety checks are QGroundControl's own.
 
 ## Vision (YOLO)
 
-<!-- PHOTO: Vision's full-screen viewer on the real FPV feed, YOLO boxes on, side panel open.
-<p align="center"><img src="docs/images/live_vision_viewer.jpg" width="900" alt="Vision viewer on the live FPV feed"></p>
--->
+![Vision viewer on the real down FPV camera: YOLO boxes, 18 fps, side panel with AI, colour, orientation and size](docs/images/vision_fpv_yolo.jpg)
+<p align="center"><i>The real down camera (Caddx Ratel over 5.8 GHz into a USB capture card), YOLO on, side panel open.</i></p>
 
 Click the **Vision (YOLO)** icon: no terminal, the browser opens the **camera list**.
 
@@ -216,9 +229,8 @@ watch. Details: [`vision/README.md`](vision/README.md).
 
 ## 3D flight view: flying home blind
 
-<!-- PHOTO: the 3D flight view during a real flight (path, home, marked points, way-home readout).
-<p align="center"><img src="docs/images/live_3d_flight.jpg" width="900" alt="3D flight view during a flight"></p>
--->
+<p align="center"><a href="docs/media/flight_view_gps_test.mp4">▶ First real-GPS test of the flight view</a> (walking the drone
+around with live telemetry; this recording is from before the satellite-map update, with the grid ground).</p>
 
 **The problem:** the FPV video drops mid-flight and the pilot is blind. The telemetry radio usually still works,
 but numbers alone don't tell you where the drone is or how to get it back.
@@ -263,9 +275,6 @@ The crew setup for competition day: four laptops on a wired switch, one job each
 | **Front camera** | denoise, red boxes, obstacle warning, recording | front receiver's capture card |
 | **Down camera** | denoise, red boxes, height in cm, object names (YOLO-World), recording | down receiver's capture card |
 
-<!-- PHOTO: the pilot screen with real telemetry (and/or the four laptops at the base station).
-<p align="center"><img src="docs/images/live_pilot_screen.jpg" width="900" alt="Pilot screen with live telemetry"></p>
--->
 
 Click the **Ground Station** icon and pick what this laptop runs: **Pilot**, **Mission**, **Front camera** or
 **Down camera** (on Windows/macOS: the TeamMARS launcher). Click it again, or right-click → **Stop ground
@@ -385,6 +394,11 @@ vision/setup.sh                 # Vision packages + model
 ground_station/setup.sh all     # Ground Station packages for every role
 python -m unittest discover -s tests && (cd vision && python -I test_telemetry.py && python -I test_camera.py)
 ```
+
+## The team
+
+![TeamMARS](docs/images/team.jpg)
+<p align="center"><b>TeamMARS</b> · Mechatronics and Robotics Society, Thapar Institute of Engineering and Technology</p>
 
 ## Credits and licence
 
