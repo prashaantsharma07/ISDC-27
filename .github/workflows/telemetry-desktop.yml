@@ -125,7 +125,8 @@ jobs:
     name: macOS universal DMG
     # Apple Silicon runner (builds a universal DMG). Not Intel: Homebrew dropped Intel macOS, so the
     # GStreamer dependency step times out there. arm64 runners can queue; the job then just waits.
-    runs-on: ${{ vars.TELEMETRY_MACOS_RUNNER || 'macos-latest' }}
+    # Not macos-latest: QGC v5.1.5 needs Xcode 16, which is only on macos-15 (same pin as upstream).
+    runs-on: ${{ vars.TELEMETRY_MACOS_RUNNER || 'macos-15' }}
     timeout-minutes: 150
     defaults:
       run:

@@ -62,10 +62,6 @@ Mask 255.255.255.0, no gateway needed.
 
 ## 3. Setup per OS
 
-> **Until the `xplat` branch is merged into prashaantsharma07/ISDC-27**, add the two `TEAMMARS_*`
-> settings shown below so the installer takes the code from `rishabkjha/ISDC-27`, branch `xplat`.
-> After the merge, leave them out.
-
 ### Ubuntu 24.04
 
 Nothing changes for Ubuntu: the existing installer and dock icons stay the way in.
@@ -82,12 +78,9 @@ Then pick the role from the **Ground Station** dock icon. `./teammars …` also 
 PowerShell, **not** as admin (it asks once for the firewall):
 
 ```powershell
-# before the merge only:
-$env:TEAMMARS_REPO="https://github.com/rishabkjha/ISDC-27.git"; $env:TEAMMARS_BRANCH="xplat"
-# on an NVIDIA Front / Down laptop (CUDA PyTorch):
+# only on an NVIDIA Front / Down laptop (CUDA PyTorch):
 $env:TEAMMARS_ROLE="front"      # or down
-irm https://raw.githubusercontent.com/rishabkjha/ISDC-27/xplat/install.ps1 | iex
-#   after the merge: irm https://raw.githubusercontent.com/prashaantsharma07/ISDC-27/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/prashaantsharma07/ISDC-27/main/install.ps1 | iex
 ```
 
 It installs git and uv if missing, clones to `%USERPROFILE%\ISDC-27`, sets up Vision and the Ground
@@ -105,10 +98,7 @@ Windows specifics:
 Terminal:
 
 ```bash
-# before the merge only:
-export TEAMMARS_REPO=https://github.com/rishabkjha/ISDC-27.git TEAMMARS_BRANCH=xplat
-curl -fsSL https://raw.githubusercontent.com/rishabkjha/ISDC-27/xplat/install.sh | bash
-#   after the merge: curl -fsSL https://raw.githubusercontent.com/prashaantsharma07/ISDC-27/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/prashaantsharma07/ISDC-27/main/install.sh | bash
 ```
 
 It installs uv if missing (git comes with the Xcode command-line tools: `xcode-select --install`),
@@ -166,7 +156,8 @@ teammars firewall     # lets the other laptops reach this one (asks for admin)
 | `teammars paths` | Where logs and pid files go on this OS |
 
 Update a laptop: run its installer command again (Ubuntu: `bash ~/ISDC-27/install_apps.sh ~/ISDC-27`).
-It pulls `main` and keeps settings, maps and flight data.
+It pulls `main` and keeps settings, maps and flight data. A laptop set up from the old `xplat` branch
+moves to `main` the same way: use the commands in §3, without any `TEAMMARS_REPO` / `TEAMMARS_BRANCH` setting.
 
 ---
 
