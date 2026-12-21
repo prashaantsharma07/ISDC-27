@@ -147,6 +147,16 @@ class Manifest(unittest.TestCase):
             self.assertTrue(teammars.per_os(app.get("run")) or teammars.per_os(app.get("missing")),
                             "%s has neither a command nor a 'missing' message for %s" % (name, tp.OS))
 
+    def test_after_install_steps_exist(self):
+        """after_install is a list of commands, and the scripts it names are in the repo."""
+        m = teammars.load_manifest()
+        for proj, p in m["projects"].items():
+            for step in p.get("after_install", []):
+                self.assertIsInstance(step, list, proj)
+                for s in step:
+                    if s.endswith(".py"):
+                        self.assertTrue(os.path.exists(os.path.join(teammars.project_dir(m, proj), s)), s)
+
     def test_no_linux_only_paths_in_app_code(self):
         """Feature code must use teammars_platform, not /dev, /sys or zenity (catches regressions on other OSes)."""
         bad = []

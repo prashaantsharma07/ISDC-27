@@ -207,7 +207,7 @@ class Mav:
     screen (marked lost) for the whole outage.
     """
 
-    RNG_MAX = 7.0  # use the down rangefinder below this height, else height above home (same as the ground station)
+    RNG_MAX = 7.0  # use the down rangefinder below this height, else height above home
     LOST_S = 3.0  # no heartbeat for this long = lost: reconnect
 
     def __init__(self):
@@ -379,9 +379,8 @@ class Mav:
 
 
 # ------------------------------------------------------------------ satellite map tiles for the flight view
-# Same files as the ground station's offline maps (ground_station/tools/prefetch_tiles.py, Esri World Imagery,
-# zoom 14-19). A missing tile is fetched once when online and saved there, so it also works offline next time.
-TILE_DIR = os.path.join(os.path.dirname(HERE), "ground_station", "tiles")
+# Offline maps downloaded by tools/prefetch_tiles.py (Esri World Imagery, zoom 14-19). A missing tile is fetched once when online and saved there, so it also works offline next time.
+TILE_DIR = os.path.join(HERE, "tiles")
 TILE_URL = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
 _tile_fail: dict = {}  # key -> time of the last failed download (offline: don't retry every frame)
 
@@ -900,7 +899,7 @@ def make_handler(app: Vision):
             if parts[0] == "tiles" and len(parts) == 4 and all(p.removesuffix(".jpg").removesuffix(".png").isdigit() for p in parts[1:]):
                 t = map_tile(*(int(p.removesuffix(".jpg").removesuffix(".png")) for p in parts[1:]))
                 if not t:
-                    return self.send_error(404, "tile not downloaded (run ground_station/tools/prefetch_tiles.py online)")
+                    return self.send_error(404, "tile not downloaded (run vision/tools/prefetch_tiles.py online)")
                 self.send_response(200)
                 self.send_header("Content-Type", t[1])
                 self.send_header("Content-Length", str(len(t[0])))

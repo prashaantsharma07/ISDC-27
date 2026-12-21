@@ -6,10 +6,9 @@ The software our crew flies <b>Garud 2.0</b> with at the <b>International Space 
 
 <p align="center">
 <img src="brand/telemetry_icon.png" width="72" alt="Telemetry icon">&nbsp;&nbsp;&nbsp;
-<img src="brand/vision_icon.png" width="72" alt="Vision (YOLO) icon">&nbsp;&nbsp;&nbsp;
-<img src="brand/MARS_logo_128.png" width="72" alt="Ground Station icon">
+<img src="brand/vision_icon.png" width="72" alt="Vision (YOLO) icon">
 </p>
-<p align="center"><b>Telemetry</b> · pilot-first ground control &nbsp;|&nbsp; <b>Vision (YOLO)</b> · every camera full screen on every laptop, AI on the feed, a live 3D flight view &nbsp;|&nbsp; <b>Ground Station</b> · the four-laptop crew setup</p>
+<p align="center"><b>Telemetry</b> · pilot-first ground control &nbsp;|&nbsp; <b>Vision (YOLO)</b> · every camera full screen on every laptop, AI on the feed, a live 3D flight view</p>
 
 <table>
 <tr>
@@ -36,10 +35,9 @@ The software our crew flies <b>Garud 2.0</b> with at the <b>International Space 
 5. [Telemetry](#telemetry)
 6. [Vision (YOLO)](#vision-yolo)
 7. [3D flight view: flying home blind](#3d-flight-view-flying-home-blind)
-8. [Ground Station](#ground-station)
-9. [When a link drops: reconnecting by design](#when-a-link-drops-reconnecting-by-design)
-10. [Troubleshooting](#troubleshooting) · [Measured](#measured-not-guessed) · [Safer parameters](#safer-parameters)
-11. [What is in this repo](#what-is-in-this-repo) · [Rebuild](#rebuild-from-source) · [The team](#the-team) · [Credits](#credits-and-licence)
+8. [When a link drops: reconnecting by design](#when-a-link-drops-reconnecting-by-design)
+9. [Troubleshooting](#troubleshooting) · [Measured](#measured-not-guessed) · [Safer parameters](#safer-parameters)
+10. [What is in this repo](#what-is-in-this-repo) · [Rebuild](#rebuild-from-source) · [The team](#the-team) · [Credits](#credits-and-licence)
 
 ---
 
@@ -75,12 +73,12 @@ into these problems:
 |---|---|---|
 | 1 | **Both FPV feeds inside the ground station** (two camera panels), and **any camera full screen on any laptop** over the LAN | Telemetry, Vision |
 | 2 | **3D flight view**: the drone as a blue dot on the **satellite map**, in 2D, 3D (at its real height above the ground) or a free view, with its path, home and a **"turn left 40°, 32 m to home"** readout. Needs no camera | Vision → ✈ 3D flight |
-| 3 | **Telemetry never gives up**: 3 s without a heartbeat → reopen the link every 3 s until the drone answers. The last values stay on screen, clearly marked LOST | Vision, Ground Station |
+| 3 | **Telemetry never gives up**: 3 s without a heartbeat → reopen the link every 3 s until the drone answers. The last values stay on screen, clearly marked LOST | Vision |
 | 4 | **Camera watchdog**: 3 s without a new frame → the camera is reopened by itself. Plus a **↻ Reconnect camera** button (`R`) | Vision |
-| 5 | The **Pilot role owns the radio** and hands the data to Telemetry over UDP; the warning **names the program** holding the port | Ground Station |
-| 6 | **Battery % = the lower of** the flight controller's estimate and a 4S LiPo voltage curve | Ground Station |
+| 5 | **One program owns the radio**; Vision can take the data over UDP instead, and says so when the port is held by another program | Telemetry, Vision |
+| 6 | **Battery voltage and current can stay on every camera feed**, so a wrong % cannot hide an empty pack | Vision |
 | 7 | **Video and AI on separate threads**: 30 fps video whatever the detector costs; boxes trail by a frame at most | Vision |
-| 8 | **YOLO11n** object detection live on the feed (OpenCV motion and edge modes too); **YOLO-World** names the competition items on the down camera | Vision, Ground Station |
+| 8 | **YOLO11n** object detection live on the feed (OpenCV motion and edge modes too) | Vision |
 | 9 | A small **platform layer** (`teammars_platform/`) and the `teammars` command: same apps, same commands on all three OSes | whole repo |
 | 10 | Offline map tiles, models downloaded at install, the 3D view drawn without any web library | everywhere |
 | 11 | Fixed values in `params/param_list_safe.param` and a sync tool that only writes to a **disarmed** drone | `params/` |
@@ -117,16 +115,14 @@ bash ~/install_apps.sh ~/ISDC-27
 ```
 
 [`install_apps.sh`](install_apps.sh) is **safe to run again** (that is also how you update) and keeps your settings
-(camera URLs, map markers, flight data, 3D flights):
+(camera URLs, 3D flights):
 
 1. clones this repo to `~/ISDC-27` (or pulls `main`), then carries on with the copy of itself that came with the code;
 2. **Telemetry**: downloads the v3.0 AppImage, checks its SHA-256, unpacks it and works around a packaging bug in
    that release (see [Known issues](#known-issues));
-3. **Vision**: its Python environment (CPU PyTorch, Ultralytics, OpenCV, pymavlink, ~1.6 GB) and the YOLO model,
-   so it works offline; Vision runs straight from the repo, so `git pull` updates it;
-4. **Ground Station**: packages for every role (PyTorch with CUDA if it finds an NVIDIA GPU), AI models and offline
-   map tiles; no start-at-login, you choose the role from the menu;
-5. the three dock icons; opens port 8090 if the Ubuntu firewall is on, so other laptops can watch Vision.
+3. **Vision**: its Python environment (CPU PyTorch, Ultralytics, OpenCV, pymavlink, ~1.6 GB), the YOLO model and
+   the offline maps of our fields, so it works offline; Vision runs straight from the repo, so `git pull` updates it;
+4. the two dock icons; opens port 8090 if the Ubuntu firewall is on, so other laptops can watch Vision.
 
 To update later: `git -C ~/ISDC-27 pull`, then run the installer again if packages changed.
 
@@ -147,11 +143,10 @@ irm https://raw.githubusercontent.com/prashaantsharma07/ISDC-27/main/install.ps1
 curl -fsSL https://raw.githubusercontent.com/prashaantsharma07/ISDC-27/main/install.sh | bash
 ```
 
-Both install git and [uv](https://docs.astral.sh/uv/) if missing, clone to `~/ISDC-27`, set up Vision and the
-Ground Station, install the Telemetry build for that OS from the newest `telemetry-v*` release (if one exists), and
-add a **TeamMARS** icon that opens the launcher at http://localhost:8000 (pick this laptop's role, start and stop
-apps, read their logs, see the laptop check). On an NVIDIA Windows laptop, set `$env:TEAMMARS_ROLE="front"` (or
-`down`) first so the CUDA build of PyTorch is used.
+Both install git and [uv](https://docs.astral.sh/uv/) if missing, clone to `~/ISDC-27`, set up Vision,
+install the Telemetry build for that OS from the newest `telemetry-v*` release (if one exists), and
+add a **TeamMARS** icon that opens the launcher at http://localhost:8000 (start and stop
+the apps, read their logs, see the laptop check). To update, run the same command again.
 
 The same commands work everywhere (`teammars.cmd` on Windows, `./teammars` on macOS/Linux):
 
@@ -159,13 +154,13 @@ The same commands work everywhere (`teammars.cmd` on Windows, `./teammars` on ma
 |---|---|
 | `teammars check` | OS, cameras, radio, IP addresses, ports, installed apps |
 | `teammars launcher` | the web menu at http://localhost:8000 |
-| `teammars run pilot` / `stop pilot` / `status` | start, stop and watch any app in `teammars.toml` |
-| `teammars install all [--role front]` | (re)install the Python environments |
+| `teammars run vision` / `stop vision` / `status` | start, stop and watch any app in `teammars.toml` |
+| `teammars install all` | (re)install the Python environment |
 | `teammars firewall` | let the other laptops reach this one (admin) |
 
 The radio is a COM port on Windows and `/dev/cu.usbserial-*` on macOS, found automatically (CH340 radios need the
 WCH driver on Windows). Capture cards are standard UVC devices everywhere; macOS asks once for Camera access.
-Full guide: [docs/MULTIPLATFORM.md](docs/MULTIPLATFORM.md). Adding an app or role: [CONTRIBUTING.md](CONTRIBUTING.md).
+Full guide: [docs/MULTIPLATFORM.md](docs/MULTIPLATFORM.md). Adding an app: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 
@@ -187,9 +182,8 @@ camera 2 running Vision (YOLO).
 | **AI on the camera** | None | Panel 2 shows **Vision (YOLO)** by default (`http://127.0.0.1:8090/stream.mjpg`) |
 | **Look** | Flat grey | **Black, purple and snow white**, no blur, so **no FPS cost**; safety colours untouched |
 
-**With the Ground Station on the same laptop:** the Pilot role owns the radio and passes everything on over UDP
-14550. In Telemetry turn **off** serial auto-connect (**Application Settings → Comm Links**: "SiK Radio",
-"Pixhawk", "USB" off, "UDP" on). Two programs reading one radio each get half the data.
+**Telemetry and Vision on the same laptop:** a radio can only be opened by one program. Let Telemetry have it and
+forward MAVLink to Vision over UDP (type `udpin:0.0.0.0:14551` as Vision's port), or give Vision its own link.
 
 ---
 
@@ -238,8 +232,8 @@ but numbers alone don't tell you where the drone is or how to get it back.
 **The answer:** **✈ 3D flight view** (button on the camera list, link in every viewer). It runs **separately from
 the cameras**: it needs only the telemetry link and GPS.
 
-- **On the real map.** The ground is **satellite imagery** (Esri World Imagery, the same offline tiles as the
-  ground station's maps; missing tiles are fetched and kept whenever the laptop is online, like Mission Planner's
+- **On the real map.** The ground is **satellite imagery** (Esri World Imagery, downloaded at install for
+  our fields; missing tiles are fetched and kept whenever the laptop is online, like Mission Planner's
   cache). The drone is a **blue dot with a white outline** locked to its GPS position; the white tick on it shows
   where the nose points.
 - **Three views:** **2D** = straight down, north up, locked on the drone, like Mission Planner. **3D** = tilted and
@@ -258,33 +252,9 @@ the cameras**: it needs only the telemetry link and GPS.
 - **Saved after every change** to `vision/flights/flight_<date>.json` (path, marks, notes, GPS), so a crash or a
   closed lid loses nothing; the last flight comes back when Vision starts. Useful for the post-flight report too.
 
-It needs a **GPS position** (outdoors, 3D fix); indoors it says so and waits. Download the map for the field
-once while online: `ground_station/.venv/bin/python ground_station/tools/prefetch_tiles.py --preset thapar` (or
-`--preset dsu`); without tiles the view falls back to a grid.
-
----
-
-## Ground Station
-
-The crew setup for competition day: four laptops on a wired switch, one job each, fully offline.
-
-| Role | Runs | Plugged in |
-|---|---|---|
-| **Pilot** | telemetry hub + pilot screen (height in ft/cm with the 25 ft limit, warnings with their cause, prearm messages, yaw from takeoff, distance home, battery, mode, GPS, map) | 433 MHz radio |
-| **Mission** | sensor readings log, map with takeoff + markers, down camera in a corner, object names for the presentation | nothing |
-| **Front camera** | denoise, red boxes, obstacle warning, recording | front receiver's capture card |
-| **Down camera** | denoise, red boxes, height in cm, object names (YOLO-World), recording | down receiver's capture card |
-
-
-Click the **Ground Station** icon and pick what this laptop runs: **Pilot**, **Mission**, **Front camera** or
-**Down camera** (on Windows/macOS: the TeamMARS launcher). Click it again, or right-click → **Stop ground
-station**, to stop it. **Closing a camera window stops that camera.** A crash or hang restarts the role within ~2 s.
-One role per laptop at a time (Pilot and Mission share port 8080; the camera roles share 8090 with Vision).
-
-Settings: [`ground_station/config.json`](ground_station/config.json), one file for all four laptops (IPs, camera
-device numbers, radio port, `battery_cells`, `map.start`). Everything else (network, each screen, cameras,
-post-flight video with flight data, competition-day checklist, ESP32 sensor sketch):
-[`ground_station/README.md`](ground_station/README.md).
+It needs a **GPS position** (outdoors, 3D fix); indoors it says so and waits. The installers download the maps
+of the practice field and the venue; for another place, once while online:
+`cd vision && .venv/bin/python tools/prefetch_tiles.py --place "place name"`. Without tiles the view falls back to a grid.
 
 ---
 
@@ -295,38 +265,23 @@ Mid-flight, a dead screen is a risk, never a help. So every link retries on its 
 | Link | Lost when | What happens | What you see |
 |---|---|---|---|
 | **Telemetry in Vision** | 3 s without a heartbeat | the port is reopened every 3 s; a drone powered on *after* Connect is picked up too | last values, dimmed, "TELEMETRY LOST · reconnecting (n) · last values" |
-| **Telemetry in the Pilot hub** | 3 s without a heartbeat | the radio port is reopened every 3 s; an unplugged USB radio is reopened when it is back | "TELEMETRY LOST: no heartbeat for n s: reconnecting every 3 s" |
 | **A camera in Vision** | 3 s without a new frame (frozen capture card, unplugged, receiver reset) | the camera is reopened on a fresh reader; the viewers reload the stream by themselves | "Camera lost: reconnecting, attempt n… (R = try now)" |
 | **The stream to a viewer** | Vision restarted, Wi-Fi blip | the page reconnects every second | the picture comes back |
-| **Ground station camera roles** | frozen feed | the capture card is closed and reopened (~0.5-1 s), the role restarts if it hangs | status on the screens |
 
 ---
 
 ## Troubleshooting
 
-The red warning on the pilot screen says **why**:
-
-| Message | Fix |
+| Message in Vision | Fix |
 |---|---|
-| no radio found | Plug in the 433 MHz USB radio; without it the Pixhawk's own USB cable is used |
-| *program* also has *port* open | Close it, or turn off its serial auto-connect (Telemetry gets the data over UDP 14550) |
-| garbled data | `telemetry.baud` must match ArduPilot `SERIAL1_BAUD` (57 = 57600) |
-| heartbeat from system N | Set `telemetry.autopilot_sysid` to the drone's `SYSID_THISMAV` |
-| no data | Drone powered? Both radios paired (LEDs solid green)? |
-
-**Test the link on its own** (stop the Pilot role and close Telemetry first):
-
-```bash
-cd ~/ISDC-27/ground_station && .venv/bin/python tools/link_test.py
-```
+| no heartbeat on *port* | Drone powered? Right baud (radio 57600, Pixhawk USB 115200)? Both radios paired (LEDs solid green)? |
+| cannot open *port* | Another program (Telemetry, QGroundControl) has the radio: close it, or turn off its serial auto-connect |
 
 **Normal indoors, not bugs:** `NO GPS FIX` / `0 sat`, `EKF NOT OK`, a negative height after hours powered
-(barometer drift; it zeroes at arming), the other laptops shown `DOWN` when only one runs, and the 3D view waiting
-for GPS.
+(barometer drift; it zeroes at arming), and the 3D view waiting for GPS.
 
-**Battery % reads 0 % but the pack feels fine?** It is the lower of the flight controller's estimate and the
-voltage curve. If the current shows `0.0 A` in flight, check the power module (`BATT_MONITOR`, `BATT_CURR_PIN`,
-`BATT_AMP_PERVLT`): until then, mAh-based failsafes cannot be trusted.
+**Current shows `0.0 A` in flight?** Check the power module (`BATT_MONITOR`, `BATT_CURR_PIN`, `BATT_AMP_PERVLT`):
+until then battery % and mAh-based failsafes cannot be trusted, so watch the voltage.
 
 ### Known issues
 
@@ -376,22 +331,22 @@ never touched.
 | [`install_apps.sh`](install_apps.sh) · [`install.sh`](install.sh) · [`install.ps1`](install.ps1) | Install / update on Ubuntu · macOS · Windows |
 | [`teammars.py`](teammars.py) · [`teammars.toml`](teammars.toml) · [`teammars_platform/`](teammars_platform/) | The cross-platform command, the app manifest, the OS layer |
 | [`telemetry/qgc/`](telemetry/qgc/) | Only the QGroundControl files we changed or added |
-| [`vision/`](vision/) | Vision: `teammars_vision.py` (camera server, telemetry, flight recorder), `web/` (camera list, viewer, 3D flight), self-tests |
-| [`ground_station/`](ground_station/) | The four-laptop ground station: role menu, hub, screens, cameras, docs, tools |
+| [`vision/`](vision/) | Vision: `teammars_vision.py` (camera server, telemetry, flight recorder), `web/` (camera list, viewer, 3D flight), self-tests, map download |
+| [`esp32/`](esp32/) | Firmware of Garud's sensor PCB (TELEM3) |
 | [`params/`](params/) | Garud's parameter lists and the safe sync tool |
 | [`tests/`](tests/) · [`.github/workflows/`](.github/workflows/) | Tests and CI on Ubuntu, Windows and macOS |
 | [`brand/`](brand/) | TeamMARS logo and app icons |
 | [`SETUP_LOG.md`](SETUP_LOG.md) | Every step of the Telemetry build, in order |
 
 **Branches:** `main` is this version; [`old-version`](https://github.com/prashaantsharma07/ISDC-27/tree/old-version)
-keeps the apps as they were before the Vision camera server and the ground-station role menu.
+keeps the apps as they were before the Vision camera server. The
+four-laptop Ground Station app was removed in December 2026; its last version is in commit `0d89caf`.
 
 ## Rebuild from source
 
 ```bash
 APPIMAGE=1 telemetry/build.sh   # Telemetry (+ AppImage); needs the Qt toolchain in SETUP_LOG.md
 vision/setup.sh                 # Vision packages + model
-ground_station/setup.sh all     # Ground Station packages for every role
 python -m unittest discover -s tests && (cd vision && python -I test_telemetry.py && python -I test_camera.py)
 ```
 

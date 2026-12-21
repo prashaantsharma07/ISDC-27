@@ -3,8 +3,7 @@
 `TelemSensors/TelemSensors.ino` is the team's firmware. Every 0.5 s it reads the three MICS-6814
 gas channels and the BME280, and sends them to the Pixhawk's TELEM3 port as MAVLink
 `NAMED_VALUE_FLOAT` messages (system id 42, component 191 = onboard computer). ArduPilot
-forwards them down the 433 MHz link; the mission screen shows them, and they are logged with
-every reading.
+forwards them down the 433 MHz link; the MAVLink Inspector in Telemetry (Analyze Tools) shows them.
 
 | Name | Meaning | Unit |
 |---|---|---|
@@ -13,9 +12,6 @@ every reading.
 | BARO_P | BME280 pressure | hPa |
 | BARO_T | BME280 temperature | deg C |
 | BARO_H | BME280 humidity | % |
-
-These names are already set in `config.json > sensors`. If you rename one in the sketch,
-rename it there too (any other name still shows up on the mission screen, unlabelled).
 
 ## Wiring
 
@@ -45,10 +41,9 @@ and USB.
 ## Checking it
 
 1. Arduino serial monitor (USB, 115200): readings every 0.5 s, and "BME280 detected".
-2. Mission Planner > Ctrl+F > MAVLink Inspector: a **Vehicle 42** entry with NAMED_VALUE_FLOAT at
+2. Telemetry > Analyze Tools > MAVLink Inspector (or Mission Planner > Ctrl+F): a **Vehicle 42** entry with NAMED_VALUE_FLOAT at
    about 18 Hz (9 values x 2 per second). Entries under Vehicle 255 are Mission Planner's own,
    not the sensor unit.
-3. Ground station: the mission screen's sensor box fills in; `updated n s ago` stays at 0-1 s.
 
 If there is no Vehicle 42: check SERIAL5 (not SERIAL3) and the baud, swap TX/RX, check the
 shared GND, and reboot the Pixhawk after changing parameters.

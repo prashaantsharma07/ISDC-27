@@ -2,7 +2,7 @@
 
 The apps run on Ubuntu, Windows 11 and macOS. Three rules keep it that way while features change:
 
-1. **Say what an app is in `teammars.toml`, not in scripts.** A new app or role is one `[apps.<name>]`
+1. **Say what an app is in `teammars.toml`, not in scripts.** A new app is one `[apps.<name>]`
    entry: its command (`run`, with `"python"` meaning the project's own Python), its ports (`tcp`, `udp`),
    what it needs (`camera`, `serial`, `display`), and the page that answers when it is up (`health`,
    `open`). The launcher, `teammars run`, the firewall and the checks pick it up from there. If a command

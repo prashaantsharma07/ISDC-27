@@ -6,18 +6,16 @@
 #     powershell -ExecutionPolicy Bypass -File install.ps1
 #
 # Options (environment variables): TEAMMARS_REPO (git URL), TEAMMARS_BRANCH (default main),
-# TEAMMARS_DIR (default %USERPROFILE%\ISDC-27), TEAMMARS_ROLE (pilot|mission|front|down: use that
-# role's own setup.bat, which also picks the CUDA build of PyTorch on an NVIDIA laptop).
+# TEAMMARS_DIR (default %USERPROFILE%\ISDC-27).
 #
 # What it does: git + uv (Python manager) if missing -> clone/update the repo -> a small Python 3.12
-# for the teammars command -> `teammars install all` (Vision + Ground Station environments) ->
+# for the teammars command -> `teammars install all` (Vision's Python environment) ->
 # Telemetry from the newest telemetry-v* release, if there is one -> firewall ports -> Start menu icon
 # "TeamMARS" -> `teammars check`.
 $ErrorActionPreference = "Stop"
 $Repo   = if ($env:TEAMMARS_REPO)   { $env:TEAMMARS_REPO }   else { "https://github.com/prashaantsharma07/ISDC-27.git" }
 $Branch = if ($env:TEAMMARS_BRANCH) { $env:TEAMMARS_BRANCH } else { "main" }
 $Dir    = if ($env:TEAMMARS_DIR)    { $env:TEAMMARS_DIR }    else { Join-Path $HOME "ISDC-27" }
-$Role   = $env:TEAMMARS_ROLE
 Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue
 
 function Step($t) { Write-Host ""; Write-Host "== $t" -ForegroundColor Magenta }
@@ -53,11 +51,11 @@ if (-not (Test-Path $Py)) { uv venv --python 3.12 $Tools }
 uv pip install --python $Py -q psutil pyserial
 $TM = Join-Path $Dir "teammars.cmd"
 
-Step "4. apps (Vision + Ground Station; large download the first time)"
-$args4 = @("install", "all", "--no-firewall")
-if ($Role) { $args4 += @("--role", $Role) }
-& $TM @args4
+Step "4. apps (Vision; large download the first time)"
+& $TM install all --no-firewall
 if ($LASTEXITCODE -ne 0) { throw "teammars install failed (see above)" }
+# the Ground Station app was removed: take away its start-at-login entries (its data is left alone)
+Remove-Item (Join-Path ([Environment]::GetFolderPath("Startup")) "isdc_*.bat") -ErrorAction SilentlyContinue
 
 Step "5. Telemetry (QGroundControl build for Windows)"
 $TelDir = Join-Path $env:LOCALAPPDATA "TeamMARS\Telemetry"
