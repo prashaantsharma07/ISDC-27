@@ -103,7 +103,7 @@ cannot hide a lost ground station from the autopilot's failsafe.
 ZD550 quad, ~2 kg, **Pixhawk 6C Pro** running ArduCopter on a **4S LiPo**. Two FPV cameras (**B19** front, **Caddx Ratel**
 down) on two **Zeus HGLRC** 5.8 GHz transmitters, received by two **RC832H** receivers into USB capture cards on the
 ground station. A **433 MHz telemetry radio** pair, an **M9N GPS**, two **FlySky FS-iA6B** receivers (pilot and
-co-pilot), a **servo** for the payload jaw, and our **sensor PCB** on TELEM3 for the atmospheric readings.
+co-pilot), a **servo** for the payload jaw, and our **sensor PCB** on TELEM3 for the atmospheric reading.
 
 ---
 
