@@ -115,6 +115,7 @@ class Hub:
         self.p0 = None             # BME280 reference pressure (hPa) for BALT, re-zeroed at arming
         self.rx_count = 0
         self.bad_count = 0
+        self.reconnects = 0
         self.hb_seen = set()       # (sysid, compid) of every vehicle heartbeat, to explain a sysid mismatch
         self.last_rx = 0.0
         self.last_hb = 0.0
@@ -206,7 +207,7 @@ class Hub:
     def run(self):
         threading.Thread(target=self._uplink, daemon=True).start()
         threading.Thread(target=self._publisher, daemon=True).start()
-        last_req = last_gcs_hb = last_diag = 0.0
+        last_req = last_gcs_hb = last_diag = last_reopen = 0.0
         seen = (0, 0)
         while not self._stop:
             if self.conn is None:
@@ -247,6 +248,18 @@ class Hub:
             if now - last_req > 10.0 and self.last_hb and now - self.last_hb < 3:
                 last_req = now
                 self._request_streams()
+            # heartbeats stopped for 3 s (out of range, USB radio hung): reopen the port every 3 s until they
+            # come back; the screens keep the last values meanwhile
+            if self.last_hb and now - self.last_hb > 3 and now - last_reopen > 3 and not str(self.dev).startswith(("udp", "tcp")):
+                last_reopen = now
+                self.reconnects += 1
+                print("telemetry: no heartbeat for %.0f s, reopening %s (attempt %d)" % (now - self.last_hb, self.dev, self.reconnects))
+                try:
+                    self.conn.close()
+                except Exception:
+                    pass
+                self.conn = None
+                continue
             # serial device vanished (USB unplugged) -> reopen
             if self.last_rx and now - self.last_rx > 5 and not str(self.dev).startswith("udp"):
                 if not os.path.exists(str(self.dev)) and not str(self.dev).upper().startswith("COM"):
@@ -271,6 +284,8 @@ class Hub:
         if users:
             return "%s also has %s open: close it, or turn off its serial auto-connect (it gets the data over UDP 14550)" % (
                 ", ".join(users), self.dev)
+        if self.reconnects and self.last_hb:
+            return "no heartbeat for %.0f s: reconnecting every 3 s (attempt %d)" % (now - self.last_hb, self.reconnects)
         if bad > 10 and bad > good:
             return "garbled data on %s: wrong baud (config %s; ArduPilot SERIAL1_BAUD 57 = 57600)?" % (
                 self.dev, self.cfg["telemetry"].get("baud", 57600))

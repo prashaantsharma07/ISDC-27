@@ -49,7 +49,16 @@ jobs:
           done
           curl -fs http://127.0.0.1:8099/api/state
           curl -fs http://127.0.0.1:8099/api/devices
+          curl -fs http://127.0.0.1:8099/api/flight
+          curl -fs -o /dev/null http://127.0.0.1:8099/flight
           kill %1 || true
+
+      - name: Vision self-tests (telemetry reconnect, 3D flight recorder, camera watchdog)
+        if: runner.os == 'Linux'   # they use a pseudo serial port (pty)
+        run: |
+          cd vision
+          python -I test_telemetry.py
+          python -I test_camera.py
 
       - name: Ground station modules import (platform layer wired in)
         shell: bash

@@ -73,6 +73,9 @@
   <h2>Capture</h2>
   <button class="big on" id="shot" title="S">📷 Screenshot</button>
   <div class="row" style="margin-top:6px"><button id="fs" title="F">⛶ Full screen</button><button id="hudbtn" title="I">Info</button></div>
+  <button class="big" id="reconnect" title="R" style="margin-top:6px">↻ Reconnect camera</button>
+  <div class="note">Reopens the camera and the stream. It also happens by itself after 3 s without a picture.</div>
+  <p style="margin:10px 0 0"><a href="/flight" target="_blank">✈ 3D flight view (opens in a new tab)</a></p>
 
   <h2>AI on the feed</h2>
   <div class="seg" id="mode">
@@ -95,7 +98,7 @@
   <div class="note">Smaller = less to send and decode: use 480 or 360 if the picture stutters on Wi-Fi. Applies to everyone watching this camera.</div>
 
   <h2>Keys</h2>
-  <div class="keys"><kbd>S</kbd> screenshot · <kbd>F</kbd> full screen · <kbd>Tab</kbd> controls<br>
+  <div class="keys"><kbd>S</kbd> screenshot · <kbd>F</kbd> full screen · <kbd>Tab</kbd> controls · <kbd>R</kbd> reconnect<br>
     <kbd>H</kbd> mirror · <kbd>V</kbd> upside down · <kbd>I</kbd> info · <kbd>A</kbd> next AI mode</div>
   <p><a href="/">← All cameras</a></p>
 </aside>
@@ -200,11 +203,15 @@ addEventListener("keydown", e => {
   else if (k === "h") $("flipx").click();
   else if (k === "v") $("flipy").click();
   else if (k === "i") $("hudbtn").click();
+  else if (k === "r") $("reconnect").click();
   else if (k === "a" && feed) { const m = ["yolo", "motion", "edges", "off"]; setFeed({ mode: m[(m.indexOf(feed.mode) + 1) % 4] }); }
 });
 
 // ---------- stream + status
 const streamUrl = () => `/cam/${encodeURIComponent(id)}/stream.mjpg?t=${Date.now()}`;
+let camGen = null;
+const reloadStream = () => { $("feed").src = streamUrl(); };
+$("reconnect").onclick = async () => { toast("Reconnecting the camera…"); await setFeed({ restart: true }); reloadStream(); };
 $("feed").onerror = () => setTimeout(() => { $("feed").src = streamUrl(); }, 1000);   // server restarted: reconnect
 function show(f) {
   feed = f;
@@ -220,7 +227,10 @@ async function poll() {
       $("msg").style.display = "grid"; $("msg").textContent = `Camera "${id}" is not running. Start it from the camera list (← All cameras).`;
       $("hud").classList.add("bad"); $("hudtext").textContent = "not running";
     } else {
-      $("msg").style.display = f.connected ? "none" : "grid"; $("msg").textContent = "Waiting for the camera…";
+      $("msg").style.display = f.connected ? "none" : "grid";
+      $("msg").textContent = f.restarts ? `Camera lost (${f.why}): reconnecting, attempt ${f.restarts}… (R = try now)` : "Waiting for the camera…";
+      if (camGen !== null && f.cam_gen !== camGen && f.connected) reloadStream();   // camera reopened: fresh stream
+      if (f.connected) camGen = f.cam_gen;
       document.title = "Vision · " + f.id; $("title").textContent = f.name;
       const here = st.urls[0] ? st.urls[0] + "/cam/" + id : location.href;
       $("share").textContent = "Other laptops: " + here;
@@ -253,7 +263,7 @@ async function pollTelem() {
   if (m.on) {
     box.classList.toggle("lost", !m.connected);
     const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-    box.innerHTML = (m.connected ? "" : `<div class="warn">TELEMETRY LOST${m.hb_age != null ? " · " + m.hb_age.toFixed(0) + " s" : ""}</div>`) +
+    box.innerHTML = (m.connected ? "" : `<div class="warn">TELEMETRY LOST${m.hb_age != null ? " · " + m.hb_age.toFixed(0) + " s" : ""} · reconnecting${m.reconnects ? " (" + m.reconnects + ")" : ""} · last values</div>`) +
       m.fields.filter(k => TELEM[k]).map(k => { const [val, lbl] = TELEM[k](m.values); return `<div class="t"><b>${esc(val)}</b><span>${esc(lbl)}</span></div>`; }).join("");
   }
   setTimeout(pollTelem, 200);

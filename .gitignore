@@ -8,3 +8,5 @@ __pycache__/
 # YOLO weights (setup.sh downloads them)
 vision/*.pt
 .teammars/
+# Vision 3D flight recordings
+vision/flights/

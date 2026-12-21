@@ -24,6 +24,7 @@ import argparse
 import base64
 import glob
 import json
+import math
 import os
 import re
 import socket
@@ -198,15 +199,24 @@ def serial_ports() -> list[dict]:
 
 
 class Mav:
-    """Read-only MAVLink link: we never send heartbeats, so we can't hide a dead GCS from the autopilot's failsafe."""
+    """Read-only MAVLink link: we never send heartbeats, so we can't hide a dead GCS from the autopilot's failsafe.
+
+    It never gives up: once Connect is pressed it keeps the port, and whenever no heartbeat has arrived for
+    LOST_S seconds (radio out of range, USB radio reset, cable out) it closes and reopens the port, every
+    LOST_S seconds, until the drone answers again or the user presses Disconnect. The last values stay on
+    screen (marked lost) for the whole outage.
+    """
 
     RNG_MAX = 7.0  # use the down rangefinder below this height, else height above home (same as the ground station)
+    LOST_S = 3.0  # no heartbeat for this long = lost: reconnect
 
     def __init__(self):
         self.conn, self.port, self.baud, self.gen = None, "", 57600, 0
+        self.active = False
         self.fields = ["alt", "volt"]
         self.sysid, self.vehicle, self.error = 0, "", ""
         self.last_hb = self.last_rx = 0.0
+        self.reconnects = 0
         self.v: dict = {}
 
     @staticmethod
@@ -217,35 +227,25 @@ class Mav:
         return mavutil.mavlink_connection(port, baud=baud, source_system=255, source_component=191)
 
     def connect(self, port: str, baud: int) -> bool:
-        """Open the port and wait up to 5 s for the autopilot's heartbeat: that heartbeat is the verification."""
-        from pymavlink import mavutil
-
+        """Start the link and wait up to 5 s for the autopilot's heartbeat (the verification shown to the user).
+        Without one the link still stays on and keeps retrying, so a drone powered on later is picked up."""
         self.close()
         self.port, self.baud, self.error, self.v = port, baud, "", {}
-        try:
-            conn = self._open(port, baud)
-        except Exception as e:
-            self.error = f"could not open {port}: {e}"
-            return False
+        self.sysid, self.vehicle, self.last_hb, self.last_rx, self.reconnects = 0, "", 0.0, 0.0, 0
+        self.active = True
+        threading.Thread(target=self._run, args=(self.gen,), daemon=True).start()
         deadline = time.time() + 5
-        while time.time() < deadline:
-            hb = conn.recv_match(type="HEARTBEAT", blocking=True, timeout=max(0.1, deadline - time.time()))
-            if hb and hb.type != mavutil.mavlink.MAV_TYPE_GCS and hb.autopilot != mavutil.mavlink.MAV_AUTOPILOT_INVALID:
-                break
-        else:
-            conn.close()
-            self.error = (f"no heartbeat on {port} at {baud} baud: drone powered? right baud (radio 57600, "
-                          f"Pixhawk USB 115200)? Another program (QGC, Telemetry) holding the port?")
+        while time.time() < deadline and not self.last_hb:
+            time.sleep(0.05)
+        if not self.last_hb:
+            self.error = self.error or (f"no heartbeat on {port} at {baud} baud yet, still trying: drone powered? right "
+                                        f"baud (radio 57600, Pixhawk USB 115200)? Another program (QGC, Telemetry) holding the port?")
             return False
-        self.sysid, self.last_hb = hb.get_srcSystem(), time.time()
-        self.vehicle = mavutil.mavlink.enums["MAV_TYPE"][hb.type].name.replace("MAV_TYPE_", "").title()
-        self.conn = conn
-        self._request(conn)
-        threading.Thread(target=self._run, args=(conn, self.gen), daemon=True).start()
         return True
 
     def close(self):
         self.gen += 1  # tells the reader thread of the old link to stop
+        self.active = False
         conn, self.conn = self.conn, None
         if conn:
             try:
@@ -254,55 +254,78 @@ class Mav:
                 pass
 
     def _request(self, conn):
-        """Ask the autopilot to stream: everything at 4 Hz, height and battery messages faster."""
+        """Ask the autopilot to stream: everything at 4 Hz, position, attitude, height and battery faster."""
         from pymavlink import mavutil
 
         try:
-            conn.mav.request_data_stream_send(self.sysid, 1, mavutil.mavlink.MAV_DATA_STREAM_ALL, 4, 1)
-            for msg_id, hz in ((33, 10), (132, 10), (173, 10), (1, 2)):  # GLOBAL_POSITION_INT, rangefinders, SYS_STATUS
-                conn.mav.command_long_send(self.sysid, 1, mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL, 0,
+            conn.mav.request_data_stream_send(self.sysid or 1, 1, mavutil.mavlink.MAV_DATA_STREAM_ALL, 4, 1)
+            # GLOBAL_POSITION_INT, ATTITUDE, rangefinders, SYS_STATUS, HOME_POSITION
+            for msg_id, hz in ((33, 10), (30, 10), (132, 10), (173, 10), (1, 2), (242, 0.5)):
+                conn.mav.command_long_send(self.sysid or 1, 1, mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL, 0,
                                            msg_id, int(1e6 / hz), 0, 0, 0, 0, 0)
         except Exception:
             pass
 
-    def _run(self, conn, gen):
-        last_req = time.time()
-        while self.gen == gen:
+    def _drop(self, conn):
+        if conn is not None:
             try:
-                if self.last_rx and time.time() - self.last_rx > 3 and self.port.startswith("/dev/") \
-                        and not os.path.exists(self.port):
-                    raise OSError(f"{self.port} unplugged")
-                m = conn.recv_match(blocking=True, timeout=1)
-            except Exception as e:  # USB unplugged / radio reset: keep retrying the same port for the whole flight
-                self.error = f"link lost: {e}; reconnecting…"
+                conn.close()
+            except Exception:
+                pass
+
+    def _run(self, gen):
+        conn, opened, last_req = None, 0.0, 0.0
+        while self.gen == gen:
+            now = time.time()
+            lost = now - self.last_hb > self.LOST_S
+            if conn is None or (lost and now - opened > self.LOST_S):
+                if conn is not None and self.last_hb:
+                    self.reconnects += 1
+                    self.error = f"telemetry lost for {now - self.last_hb:.0f} s: reconnecting (attempt {self.reconnects})"
+                self._drop(conn)
+                conn = self.conn = None
+                opened = now
                 try:
-                    conn.close()
-                except Exception:
-                    pass
-                time.sleep(2)
-                try:
-                    new = self._open(self.port, self.baud)
-                except Exception:
+                    conn = self._open(self.port, self.baud)
+                except Exception as e:  # unplugged: try again in a second, for the whole flight
+                    self.error = f"cannot open {self.port}: {e}; retrying" + (
+                        f" (attempt {self.reconnects})" if self.last_hb else "")
+                    time.sleep(1)
                     continue
-                if self.gen != gen:  # disconnected while we slept
-                    new.close()
+                if self.gen != gen:  # disconnected meanwhile
+                    self._drop(conn)
                     return
-                conn = self.conn = new
+                self.conn = conn
                 self._request(conn)
+                last_req = now
+            try:
+                if self.port.startswith("/dev/") and not os.path.exists(self.port):
+                    raise OSError(f"{self.port} unplugged")
+                m = conn.recv_match(blocking=True, timeout=0.5)
+            except Exception as e:  # USB unplugged / radio reset: reopen on the next loop
+                self.error = f"link error: {e}; reconnecting"
+                self._drop(conn)
+                conn = self.conn = None
+                time.sleep(1)
                 continue
             now = time.time()
             if m is not None and m.get_type() != "BAD_DATA":
                 self._update(m, now)
-            if now - last_req > 10 and now - self.last_hb < 3:  # re-ask: the autopilot forgets after a reboot
+            if now - last_req > 10 and now - self.last_hb < self.LOST_S:  # re-ask: the autopilot forgets after a reboot
                 last_req = now
                 self._request(conn)
+        self._drop(conn)
 
     def _update(self, m, now):
         from pymavlink import mavutil
 
         v, typ = self.v, m.get_type()
         self.last_rx = now
-        if m.get_srcSystem() != self.sysid:
+        if typ == "HEARTBEAT" and not self.sysid and m.type != mavutil.mavlink.MAV_TYPE_GCS \
+                and m.autopilot != mavutil.mavlink.MAV_AUTOPILOT_INVALID:
+            self.sysid = m.get_srcSystem()  # first autopilot we hear is the one we follow
+            self.vehicle = mavutil.mavlink.enums["MAV_TYPE"][m.type].name.replace("MAV_TYPE_", "").title()
+        if not self.sysid or m.get_srcSystem() != self.sysid:
             return
         if typ == "HEARTBEAT":
             if m.type == mavutil.mavlink.MAV_TYPE_GCS:
@@ -318,6 +341,14 @@ class Mav:
             v["climb"] = -m.vz / 100.0
             if m.hdg != 65535:
                 v["hdg"] = m.hdg / 100.0
+            if m.lat or m.lon:  # 0,0 = the EKF has no position yet
+                v["lat"], v["lon"], v["pos_t"] = m.lat / 1e7, m.lon / 1e7, now
+        elif typ == "ATTITUDE":
+            v["roll"], v["pitch"] = math.degrees(m.roll), math.degrees(m.pitch)
+            v["yaw"] = math.degrees(m.yaw) % 360
+        elif typ == "HOME_POSITION":
+            if m.latitude or m.longitude:
+                v["home"] = [m.latitude / 1e7, m.longitude / 1e7]
         elif typ == "VFR_HUD":
             v["gs"], v["climb"], v["hdg"] = m.groundspeed, m.climb, m.heading
         elif typ == "SYS_STATUS":
@@ -340,11 +371,161 @@ class Mav:
 
     def state(self):
         now = time.time()
-        connected = self.conn is not None and now - self.last_hb < 3
-        return {"on": self.conn is not None, "connected": connected, "port": self.port, "baud": self.baud,
-                "sysid": self.sysid, "vehicle": self.vehicle, "error": self.error,
+        connected = self.active and now - self.last_hb < self.LOST_S
+        return {"on": self.active, "connected": connected, "port": self.port, "baud": self.baud,
+                "sysid": self.sysid, "vehicle": self.vehicle, "error": self.error, "reconnects": self.reconnects,
                 "hb_age": round(now - self.last_hb, 1) if self.last_hb else None,
-                "fields": self.fields, "values": {k: v for k, v in self.v.items() if k != "rng_t"}}
+                "fields": self.fields, "values": {k: v for k, v in self.v.items() if k not in ("rng_t", "pos_t")}}
+
+
+# ------------------------------------------------------------------ 3D flight path (works without any camera)
+class Flight:
+    """Records the drone's path while a flight runs, plus points the crew marks with a note.
+
+    Positions are metres east (x), north (y) and up (z) of the origin: the autopilot's home (where RTL goes)
+    if it is known at Start, else the first GPS position. z is the same height as the feed overlay
+    (rangefinder low down, else height above home). Saved to flights/ after every change, so a crash
+    or a closed laptop loses nothing; the last flight is reloaded when Vision starts.
+    """
+
+    MIN_STEP_M, MAX_GAP_S = 0.3, 1.0  # new path point after this much movement, or at least once a second
+
+    def __init__(self, mav: Mav, folder: str):
+        self.mav, self.folder = mav, folder
+        self.lock = threading.Lock()
+        self.active, self.t0, self.t_end, self.file = False, 0.0, 0.0, ""
+        self.origin, self.points, self.markers, self.next_id = None, [], [], 1
+        self._load_last()
+        threading.Thread(target=self._run, daemon=True).start()
+
+    # -- geometry
+    @staticmethod
+    def to_xy(origin, lat, lon):
+        x = (lon - origin[1]) * 111320.0 * math.cos(math.radians(origin[0]))
+        y = (lat - origin[0]) * 110540.0
+        return x, y
+
+    def drone(self):
+        """Current (or last known) drone position in this flight's frame, or None without a GPS position."""
+        v = self.mav.v
+        if "lat" not in v:
+            return None
+        origin = self.origin or v.get("home") or [v["lat"], v["lon"]]
+        x, y = self.to_xy(origin, v["lat"], v["lon"])
+        return {"x": round(x, 2), "y": round(y, 2), "z": round(v.get("alt") or 0.0, 2), "yaw": v.get("yaw", v.get("hdg")),
+                "lat": v["lat"], "lon": v["lon"], "age": round(time.time() - v.get("pos_t", 0), 1)}
+
+    # -- actions
+    def start(self):
+        with self.lock:
+            v = self.mav.v
+            self.origin = v.get("home") or ([v["lat"], v["lon"]] if "lat" in v else None)
+            self.active, self.t0, self.t_end = True, time.time(), 0.0
+            self.points, self.markers, self.next_id = [], [], 1
+            os.makedirs(self.folder, exist_ok=True)
+            self.file = os.path.join(self.folder, time.strftime("flight_%Y-%m-%d_%H-%M-%S.json"))
+            self._save()
+
+    def stop(self):
+        with self.lock:
+            self.active, self.t_end = False, time.time()
+            self._save()
+
+    def mark(self, note: str, at=None):
+        """Mark the drone's position now, or a point of the path (index into points)."""
+        with self.lock:
+            if at is not None:
+                if not (isinstance(at, int) and 0 <= at < len(self.points)):
+                    return None
+                t, x, y, z = self.points[at]
+            else:
+                d = self.drone()
+                if d is None:
+                    return None
+                t, x, y, z = time.time(), d["x"], d["y"], d["z"]
+            if self.origin is None and "lat" in self.mav.v:
+                self.origin = self.mav.v.get("home") or [self.mav.v["lat"], self.mav.v["lon"]]
+            m = {"id": self.next_id, "t": round(t, 1), "x": x, "y": y, "z": z, "note": note[:500]}
+            if self.origin:
+                m["lat"] = round(self.origin[0] + y / 110540.0, 7)
+                m["lon"] = round(self.origin[1] + x / (111320.0 * math.cos(math.radians(self.origin[0]))), 7)
+            self.next_id += 1
+            self.markers.append(m)
+            self._save()
+            return m
+
+    def edit(self, mid, note=None, delete=False):
+        with self.lock:
+            for m in self.markers:
+                if m["id"] == mid:
+                    if delete:
+                        self.markers.remove(m)
+                    else:
+                        m["note"] = str(note or "")[:500]
+                    self._save()
+                    return True
+        return False
+
+    # -- recording
+    def _run(self):
+        last_save = 0.0
+        while True:
+            time.sleep(0.2)
+            d = self.drone()
+            if not self.active or d is None or d["age"] > 2:  # no fresh position: nothing new to draw
+                continue
+            with self.lock:
+                if self.origin is None:  # GPS came after Start
+                    v = self.mav.v
+                    self.origin = v.get("home") or [v["lat"], v["lon"]]
+                    d = self.drone()
+                now = time.time()
+                p = self.points[-1] if self.points else None
+                if p is None or now - p[0] > self.MAX_GAP_S or \
+                        math.dist((p[1], p[2], p[3]), (d["x"], d["y"], d["z"])) > self.MIN_STEP_M:
+                    self.points.append([round(now, 1), d["x"], d["y"], d["z"]])
+                if now - last_save > 5:
+                    last_save = now
+                    self._save()
+
+    def _save(self):
+        if not self.file:
+            return
+        data = {"started": self.t0, "ended": self.t_end, "origin": self.origin, "points": self.points,
+                "markers": self.markers, "next_id": self.next_id}
+        tmp = self.file + ".tmp"
+        try:
+            with open(tmp, "w") as f:
+                json.dump(data, f)
+            os.replace(tmp, self.file)  # never a half-written file
+        except OSError as e:
+            print("Vision: could not save the flight:", e, flush=True)
+
+    def _load_last(self):
+        try:
+            files = sorted(glob.glob(os.path.join(self.folder, "flight_*.json")))
+            if not files:
+                return
+            with open(files[-1]) as f:
+                d = json.load(f)
+            self.file, self.t0, self.t_end = files[-1], d.get("started", 0), d.get("ended", 0) or time.time()
+            self.origin, self.points, self.markers = d.get("origin"), d.get("points", []), d.get("markers", [])
+            self.next_id = d.get("next_id", len(self.markers) + 1)
+        except (OSError, ValueError) as e:
+            print("Vision: last flight not loaded:", e, flush=True)
+
+    def state(self, since=0):
+        with self.lock:
+            home = None
+            if self.origin and self.mav.v.get("home"):
+                hx, hy = self.to_xy(self.origin, *self.mav.v["home"])
+                home = {"x": round(hx, 2), "y": round(hy, 2)}
+            elif self.origin:
+                home = {"x": 0.0, "y": 0.0}
+            return {"active": self.active, "t0": self.t0, "t_end": self.t_end, "origin": self.origin, "home": home,
+                    "n": len(self.points), "points": self.points[since:] if since <= len(self.points) else self.points,
+                    "markers": self.markers, "drone": self.drone(), "file": os.path.basename(self.file),
+                    "home_is_autopilot": bool(self.mav.v.get("home"))}
 
 
 # ------------------------------------------------------------------ AI
@@ -427,24 +608,44 @@ class Feed:
         self.jpeg, self.out_fps, self.clients = None, 0.0, 0
         self.clients_lock = threading.Lock()
         self.new_jpeg = threading.Condition()
-        for fn in (self._read, self._detect, self._encode):
+        self.cam_gen, self.restarts, self.frame_t, self.restart_t, self.why = 0, 0, 0.0, time.time(), ""
+        threading.Thread(target=self._read, args=(0,), daemon=True).start()
+        for fn in (self._detect, self._encode, self._watch):
             threading.Thread(target=fn, daemon=True).start()
+
+    FROZEN_S = 3.0  # no new frame for this long: reopen the camera
+
+    def restart(self, why="reconnect pressed"):
+        """Reopen the camera on a fresh reader. A reader stuck inside a frozen driver is abandoned; it releases
+        the device when its read returns, and the new reader keeps retrying until it can open it."""
+        self.restarts += 1
+        self.why, self.restart_t, self.connected = why, time.time(), False
+        self.cam_gen += 1
+        print(f"Vision: {self.id}: reconnecting camera ({why})", flush=True)
+        threading.Thread(target=self._read, args=(self.cam_gen,), daemon=True).start()
+
+    def _watch(self):
+        while self.running:
+            time.sleep(0.5)
+            if time.time() - max(self.frame_t, self.restart_t) > self.FROZEN_S:
+                self.restart(f"no picture for {self.FROZEN_S:.0f} s")
 
     def state(self):
         h, w = self.frame.shape[:2] if self.frame is not None else (0, 0)
         return {"id": self.id, "name": self.name, "source": self.source, "mode": self.mode, "size": self.size,
                 "connected": self.connected, "res": [w, h], "cam_fps": round(self.cam_fps, 1),
                 "out_fps": round(self.out_fps, 1), "ai_ms": round(self.ai_ms), "info": self.info,
-                "error": self.error, "clients": self.clients}
+                "error": self.error, "clients": self.clients, "restarts": self.restarts, "why": self.why,
+                "cam_gen": self.cam_gen, "frame_age": round(time.time() - self.frame_t, 1) if self.frame_t else None}
 
     def stop(self):
         self.running = False
         with self.new_frame:
             self.new_frame.notify_all()
 
-    def _read(self):
+    def _read(self, gen):
         cap, last = None, time.time()
-        while self.running:
+        while self.running and gen == self.cam_gen:
             if self.src == "test":
                 frame = test_frame(time.time())
                 time.sleep(max(0.0, 1 / 30 - (time.time() - last)))
@@ -460,9 +661,11 @@ class Feed:
                     cap.release()
                     cap = None
                     continue
+            if gen != self.cam_gen:  # replaced while this read hung
+                break
             now = time.time()
             self.cam_fps = 0.9 * self.cam_fps + 0.1 / max(now - last, 1e-3)
-            last = now
+            last = self.frame_t = now
             with self.new_frame:
                 self.frame, self.connected = frame, True
                 self.seq += 1
@@ -555,6 +758,7 @@ class Vision:
         self.lock = threading.Lock()
         self.net_count = 0
         self.mav = Mav()
+        self.flight = Flight(self.mav, os.path.join(HERE, "flights"))
 
     def start(self, source: str, mode: str | None = None) -> Feed:
         src = parse_source(source)
@@ -654,6 +858,12 @@ def make_handler(app: Vision):
                     return self._json([])
                 skip = {f.src for f in app.feeds.values() if isinstance(f.src, int)}
                 return self._json(probe_devices(skip))
+            if path == "/flight":
+                return self._file("flight.html")
+            if path == "/api/flight":
+                q = self.path.split("?", 1)[1] if "?" in self.path else ""
+                since = int(q[6:]) if q.startswith("since=") and q[6:].isdigit() else 0
+                return self._json(dict(app.flight.state(since), mav=app.mav.state(), local=self._local()))
             if path == "/api/telemetry":  # polled 5x a second by the viewers' overlay
                 return self._json(app.mav.state())
             if path == "/api/serial":
@@ -689,7 +899,24 @@ def make_handler(app: Vision):
                     feed.mode, feed.error = body["mode"], ""
                 if body.get("size") in SIZES:
                     feed.size = body["size"]
+                if body.get("restart"):
+                    feed.restart()
                 return self._json(feed.state())
+            if parts == ["api", "flight"]:  # marking points: any laptop; starting / stopping a flight: the host only
+                act = body.get("action")
+                if act == "mark":
+                    at = body.get("at")
+                    m = app.flight.mark(str(body.get("note", "")), at if isinstance(at, int) else None)
+                    return self._json(m) if m else self._json({"error": "no GPS position to mark yet"}, 409)
+                if act in ("note", "delete"):
+                    ok = app.flight.edit(body.get("id"), body.get("note"), delete=act == "delete")
+                    return self._json({"ok": ok}, 200 if ok else 404)
+                if act in ("start", "stop"):
+                    if not self._local():
+                        return self._json({"error": "start and stop the flight on the laptop that runs Vision"}, 403)
+                    app.flight.start() if act == "start" else app.flight.stop()
+                    return self._json({"ok": True})
+                return self._json({"error": "unknown action"}, 400)
             if not self._local():  # starting, stopping and quitting only on the host laptop
                 return self._json({"error": "only on the laptop that runs Vision"}, 403)
             if parts == ["api", "start"] and str(body.get("source", "")).strip():

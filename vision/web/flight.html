@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vision · 3D flight</title>
+<style>
+  :root { --bg: #0A0A0F; --panel: rgba(18, 14, 26, .94); --line: #2a2236; --purple: #9D2EF7; --snow: #FFFAFA; --dim: #a59bb5;
+          --ok: #2ecc71; --bad: #ff5c5c; --home: #36d1ff; --mark: #ffd166; --w: 320px; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--snow); font: 14px/1.4 system-ui, sans-serif; overflow: hidden; }
+  #view { position: fixed; inset: 0 var(--w) 0 0; }
+  canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  canvas.drag { cursor: grabbing; }
+  #home { position: fixed; top: 12px; left: 12px; padding: 10px 14px; border-radius: 10px; background: rgba(10, 10, 15, .78);
+          border: 1px solid var(--line); min-width: 300px; pointer-events: none; }
+  #home .big { font: 700 34px/1.1 ui-monospace, monospace; } #home .lbl { color: var(--dim); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+  #home .row { display: flex; gap: 22px; margin-top: 6px; } #home .row b { font: 700 20px ui-monospace, monospace; display: block; }
+  #arrow { display: inline-block; vertical-align: -3px; transform-origin: 50% 50%; transition: transform .2s; }
+  #lost { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); padding: 8px 16px; border-radius: 8px; background: #5a0f14;
+          border: 1px solid var(--bad); font-weight: 700; display: none; }
+  #hint { position: fixed; bottom: 12px; left: 12px; color: var(--dim); font-size: 12px; pointer-events: none; text-shadow: 0 1px 2px #000; }
+  #nogps { position: fixed; inset: 0 var(--w) 0 0; display: none; place-items: center; color: var(--dim); font-size: 18px; text-align: center; pointer-events: none; padding: 40px; }
+  aside { position: fixed; top: 0; right: 0; bottom: 0; width: var(--w); background: var(--panel); border-left: 1px solid var(--line);
+          overflow-y: auto; padding: 14px 16px 24px; }
+  h1 { font-size: 16px; margin: 0; } .sub { color: var(--dim); font-size: 12px; }
+  h2 { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); margin: 18px 0 6px; }
+  button { font: inherit; color: var(--snow); background: #1c1626; border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; cursor: pointer; }
+  button:hover { border-color: var(--purple); } button.on, button.primary { background: var(--purple); border-color: var(--purple); }
+  button.danger { border-color: var(--bad); } button:disabled { opacity: .5; cursor: default; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--purple); outline-offset: 1px; }
+  .big-btn { width: 100%; padding: 10px; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .stat { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 13px; } .stat span { color: var(--dim); }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+  .mk { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; cursor: pointer; }
+  .mk:hover { border-color: var(--mark); } .mk .t { color: var(--dim); font-size: 12px; } .mk .n { white-space: pre-wrap; word-break: break-word; }
+  .mk .acts { display: flex; gap: 6px; margin-top: 6px; } .mk .acts button { padding: 3px 8px; font-size: 12px; }
+  .note { color: var(--dim); font-size: 12px; margin-top: 4px; }
+  kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
+  a { color: var(--snow); }
+  dialog { background: var(--panel); color: var(--snow); border: 1px solid var(--purple); border-radius: 10px; width: min(420px, 90vw); }
+  dialog textarea { width: 100%; min-height: 90px; font: inherit; color: var(--snow); background: #0f0c15; border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+  dialog::backdrop { background: rgba(0, 0, 0, .5); }
+</style>
+</head>
+<body>
+<div id="view"><canvas id="c" aria-label="3D view of the drone's flight path"></canvas></div>
+<div id="nogps"></div>
+<div id="home" role="status">
+  <div class="lbl">Way home</div>
+  <div class="big"><svg id="arrow" width="30" height="30" viewBox="-10 -10 20 20" aria-hidden="true"><path d="M0 -9 L7 7 L0 3 L-7 7 Z" fill="#36d1ff"/></svg> <span id="hdist">-- m</span></div>
+  <div id="hturn" class="sub">waiting for GPS</div>
+  <div class="row">
+    <div><span class="lbl">height</span><b id="halt">--</b></div>
+    <div><span class="lbl">heading</span><b id="hhdg">--</b></div>
+    <div><span class="lbl">speed</span><b id="hgs">--</b></div>
+  </div>
+</div>
+<div id="lost" role="alert"></div>
+<div id="hint">Drag = rotate · Shift+drag or right-drag = move · Wheel = zoom · Click the path = mark that point</div>
+
+<aside aria-label="Flight controls">
+  <h1>3D flight</h1>
+  <div class="sub">Drawn live from GPS and telemetry: works with no camera at all.</div>
+
+  <h2>Flight</h2>
+  <button class="big-btn primary" id="startbtn">▶ Start flight</button>
+  <div class="note" id="flightinfo"></div>
+
+  <h2>Mark a point</h2>
+  <button class="big-btn" id="markbtn" title="M">📍 Mark drone position + note</button>
+  <div class="note">Or click anywhere on the path to mark that spot. Marks are saved at once and shared with every laptop.</div>
+
+  <h2>View</h2>
+  <div class="grid">
+    <button id="follow" class="on" title="L">Follow drone</button>
+    <button id="top" title="T">Top view</button>
+    <button id="v3d" title="3">3D view</button>
+    <button id="fit" title="0">Whole flight</button>
+  </div>
+
+  <h2>Telemetry</h2>
+  <div class="stat" id="tstat"></div>
+
+  <h2>Marked points <span id="mkcount"></span></h2>
+  <div id="marks"><div class="note">None yet.</div></div>
+
+  <h2>Keys</h2>
+  <div class="note"><kbd>M</kbd> mark · <kbd>L</kbd> follow · <kbd>T</kbd> top · <kbd>3</kbd> 3D · <kbd>0</kbd> whole flight</div>
+  <p><a href="/">← Cameras and telemetry</a></p>
+</aside>
+
+<dialog id="dlg">
+  <form method="dialog">
+    <div id="dlgtitle" style="font-weight:600;margin-bottom:8px">Note for this point</div>
+    <textarea id="dlgtext" placeholder="e.g. red box under the tree, rover 2 m north"></textarea>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">
+      <button value="cancel">Cancel</button><button value="ok" class="primary">Save mark</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const cv = $("c"), ctx = cv.getContext("2d");
+let F = null, M = null, points = [], t0 = null, dirty = true;
+
+// ---------------- camera: orbit around a target; world x = east, y = north, z = up (metres)
+const cam = { tx: 0, ty: 0, tz: 0, yaw: -0.6, pitch: 0.55, dist: 60, follow: true };
+function basis() {
+  const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+  const pos = [cam.tx + cam.dist * cp * sy, cam.ty - cam.dist * cp * cy, cam.tz + cam.dist * sp];
+  const f = [-cp * sy, cp * cy, -sp];                               // forward (towards the target)
+  const r = [cy, sy, 0];                                             // right = forward x up(z), normalised
+  const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  return { pos, f, r, u };
+}
+let B = basis(), W = 1, H = 1, FOC = 1;
+function proj(x, y, z) {
+  const dx = x - B.pos[0], dy = y - B.pos[1], dz = z - B.pos[2];
+  const zc = dx * B.f[0] + dy * B.f[1] + dz * B.f[2];
+  if (zc < 0.5) return null;                                          // behind the camera
+  return [W / 2 + FOC * (dx * B.r[0] + dy * B.r[1] + dz * B.r[2]) / zc, H / 2 - FOC * (dx * B.u[0] + dy * B.u[1] + dz * B.u[2]) / zc, zc];
+}
+function line(a, b, color, width) {
+  const p = proj(...a), q = proj(...b);
+  if (!p || !q) return;
+  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke();
+}
+function label(x, y, z, text, color, bg) {
+  const p = proj(x, y, z); if (!p) return;
+  ctx.font = "12px system-ui, sans-serif";
+  const w = ctx.measureText(text).width + 10;
+  if (bg) { ctx.fillStyle = bg; ctx.fillRect(p[0] + 8, p[1] - 9, w, 18); }
+  ctx.fillStyle = color; ctx.fillText(text, p[0] + 13, p[1] + 4);
+}
+
+// ---------------- drawing
+function resize() {
+  const d = devicePixelRatio || 1, r = cv.getBoundingClientRect();
+  cv.width = r.width * d; cv.height = r.height * d; ctx.setTransform(d, 0, 0, d, 0, 0);
+  W = r.width; H = r.height; FOC = H / (2 * Math.tan(30 * Math.PI / 180)); dirty = true;
+}
+addEventListener("resize", resize);
+
+function extent() {
+  let x0 = -10, x1 = 10, y0 = -10, y1 = 10, z1 = 5;
+  const add = (x, y, z) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); z1 = Math.max(z1, z || 0); };
+  points.forEach(p => add(p[1], p[2], p[3]));
+  (F && F.markers || []).forEach(m => add(m.x, m.y, m.z));
+  if (F && F.drone) add(F.drone.x, F.drone.y, F.drone.z);
+  if (F && F.home) add(F.home.x, F.home.y, 0);
+  return { x0, x1, y0, y1, z1 };
+}
+
+function draw() {
+  dirty = false;
+  if (cam.follow && F && F.drone) { cam.tx = F.drone.x; cam.ty = F.drone.y; cam.tz = F.drone.z * 0.5; }
+  B = basis();
+  ctx.fillStyle = "#0A0A0F"; ctx.fillRect(0, 0, W, H);
+  // ground grid sized to the flight, step 1-2-5 so there are ~10-20 lines
+  const e = extent(), span = Math.max(e.x1 - e.x0, e.y1 - e.y0, 20);
+  const step = [1, 2, 5, 10, 20, 50, 100, 200, 500].find(s => span / s <= 16) || 1000;
+  const gx0 = Math.floor((e.x0 - span * .2) / step) * step, gx1 = Math.ceil((e.x1 + span * .2) / step) * step;
+  const gy0 = Math.floor((e.y0 - span * .2) / step) * step, gy1 = Math.ceil((e.y1 + span * .2) / step) * step;
+  for (let x = gx0; x <= gx1; x += step) line([x, gy0, 0], [x, gy1, 0], x === 0 ? "#3a2f4d" : "#1d1826", 1);
+  for (let y = gy0; y <= gy1; y += step) line([gx0, y, 0], [gx1, y, 0], y === 0 ? "#3a2f4d" : "#1d1826", 1);
+  label(gx1, gy0, 0, `grid ${step} m`, "#6d6380");
+  line([0, gy1 - step, 0], [0, gy1, 0], "#ff5c5c", 2); label(0, gy1, 0, "N", "#ff5c5c");
+
+  // home: where RTL goes
+  if (F && F.home) {
+    const h = F.home;
+    line([h.x, h.y, 0], [h.x, h.y, Math.max(3, e.z1 * 0.3)], "#36d1ff", 2);
+    const p = proj(h.x, h.y, 0);
+    if (p) { ctx.fillStyle = "#36d1ff"; ctx.beginPath(); ctx.arc(p[0], p[1], 7, 0, 7); ctx.fill();
+             ctx.fillStyle = "#0A0A0F"; ctx.font = "bold 10px system-ui"; ctx.fillText("H", p[0] - 3.5, p[1] + 3.5); }
+    label(h.x, h.y, Math.max(3, e.z1 * 0.3), F.home_is_autopilot ? "HOME (RTL)" : "START", "#36d1ff");
+  }
+
+  // path: shadow on the ground, height curtain every few metres, then the path itself (old = dim, new = bright)
+  if (points.length > 1) {
+    ctx.lineWidth = 1.5; ctx.strokeStyle = "rgba(157,46,247,.28)"; ctx.beginPath();
+    points.forEach((p, i) => { const q = proj(p[1], p[2], 0); if (q) (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); });
+    ctx.stroke();
+    let lastPole = -1e9;
+    points.forEach((p, i) => { if (i - lastPole >= Math.max(5, points.length / 60)) { lastPole = i; line([p[1], p[2], 0], [p[1], p[2], p[3]], "rgba(157,46,247,.18)", 1); } });
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1], b = points[i], k = i / points.length;
+      if (b[0] - a[0] > 2.5) {   // no position for a while (telemetry or GPS lost): dashed, it is not the flown path
+        ctx.setLineDash([6, 6]); line([a[1], a[2], a[3]], [b[1], b[2], b[3]], "rgba(255,92,92,.7)", 1.5); ctx.setLineDash([]); continue;
+      }
+      line([a[1], a[2], a[3]], [b[1], b[2], b[3]], `rgba(${Math.round(120 + 135 * k)},${Math.round(60 + 140 * k)},255,${0.45 + 0.55 * k})`, 3);
+    }
+  }
+
+  // marked points: pin from the ground, note as a label
+  (F && F.markers || []).forEach(m => {
+    line([m.x, m.y, 0], [m.x, m.y, m.z], "#ffd166", 1.5);
+    const p = proj(m.x, m.y, m.z);
+    if (p) { ctx.fillStyle = "#ffd166"; ctx.beginPath(); ctx.arc(p[0], p[1], 6, 0, 7); ctx.fill(); }
+    label(m.x, m.y, m.z, `${m.id}. ${m.note.split("\n")[0].slice(0, 40) || "(no note)"}`, "#0A0A0F", "#ffd166");
+  });
+
+  // drone: arrow along its heading, line down to the ground and a ground shadow
+  if (F && F.drone) {
+    const d = F.drone, lost = !(M && M.connected), col = lost ? "#8c8496" : "#FFFAFA";
+    line([d.x, d.y, 0], [d.x, d.y, d.z], lost ? "#5c5466" : "#c9a7ff", 1.5);
+    const sz = Math.max(1.2, cam.dist / 35), yaw = (d.yaw || 0) * Math.PI / 180;
+    const fx = Math.sin(yaw), fy = Math.cos(yaw);
+    const tip = [d.x + fx * sz * 1.6, d.y + fy * sz * 1.6, d.z], l = [d.x - fx * sz + fy * sz, d.y - fy * sz - fx * sz, d.z],
+          r = [d.x - fx * sz - fy * sz, d.y - fy * sz + fx * sz, d.z];
+    const P = [tip, l, [d.x, d.y, d.z], r].map(q => proj(...q));
+    if (P.every(Boolean)) {
+      ctx.fillStyle = col; ctx.strokeStyle = "#9D2EF7"; ctx.lineWidth = 2; ctx.beginPath();
+      P.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+    const s = proj(d.x, d.y, 0); if (s) { ctx.fillStyle = "rgba(201,167,255,.35)"; ctx.beginPath(); ctx.ellipse(s[0], s[1], 9, 4, 0, 0, 7); ctx.fill(); }
+    label(d.x, d.y, d.z, `${d.z.toFixed(1)} m${lost ? " · last known" : ""}`, col);
+  }
+}
+(function loop() { if (dirty) draw(); requestAnimationFrame(loop); })();
+
+// ---------------- mouse / touch
+let drag = null;
+cv.addEventListener("contextmenu", e => e.preventDefault());
+cv.addEventListener("pointerdown", e => { drag = { x: e.clientX, y: e.clientY, pan: e.shiftKey || e.button === 2, moved: 0 }; cv.setPointerCapture(e.pointerId); cv.classList.add("drag"); });
+cv.addEventListener("pointermove", e => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
+  if (drag.pan) {
+    setFollow(false);
+    // move the target in the ground plane so the ground follows the pointer
+    const k = cam.dist / FOC, cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+    cam.tx += (-dx * cy - dy * sy) * k;
+    cam.ty += (-dx * sy + dy * cy) * k;
+  } else {
+    cam.yaw -= dx * 0.008; cam.pitch = Math.min(1.55, Math.max(0.05, cam.pitch + dy * 0.006));
+  }
+  dirty = true;
+});
+cv.addEventListener("pointerup", e => {
+  cv.classList.remove("drag");
+  if (drag && drag.moved < 5) pickPath(e);
+  drag = null;
+});
+cv.addEventListener("wheel", e => { e.preventDefault(); cam.dist = Math.min(5000, Math.max(3, cam.dist * Math.exp(e.deltaY * 0.0012))); dirty = true; }, { passive: false });
+
+function pickPath(e) {
+  const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+  let best = -1, bd = 14 * 14;
+  points.forEach((p, i) => { const q = proj(p[1], p[2], p[3]); if (q) { const d = (q[0] - mx) ** 2 + (q[1] - my) ** 2; if (d < bd) { bd = d; best = i; } } });
+  if (best >= 0) askNote(`Mark this point of the path (${points[best][3].toFixed(1)} m high)`, note => post({ action: "mark", note, at: best }));
+}
+
+// ---------------- view buttons
+function setFollow(on) { cam.follow = on; $("follow").classList.toggle("on", on); dirty = true; }
+$("follow").onclick = () => setFollow(!cam.follow);
+$("top").onclick = () => { cam.pitch = 1.55; cam.yaw = 0; dirty = true; };
+$("v3d").onclick = () => { cam.pitch = 0.55; cam.yaw = -0.6; dirty = true; };
+$("fit").onclick = () => {
+  const e = extent(); setFollow(false);
+  cam.tx = (e.x0 + e.x1) / 2; cam.ty = (e.y0 + e.y1) / 2; cam.tz = e.z1 / 3;
+  cam.dist = Math.max(20, Math.max(e.x1 - e.x0, e.y1 - e.y0, e.z1) * 1.6); dirty = true;
+};
+addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.target.tagName === "TEXTAREA" || $("dlg").open) return;
+  const k = e.key.toLowerCase();
+  if (k === "m") $("markbtn").click(); else if (k === "l") $("follow").click(); else if (k === "t") $("top").click();
+  else if (k === "3") $("v3d").click(); else if (k === "0") $("fit").click();
+});
+
+// ---------------- notes and marks
+let dlgDone = null;
+function askNote(title, done, text = "") {
+  $("dlgtitle").textContent = title; $("dlgtext").value = text; dlgDone = done; $("dlg").showModal(); $("dlgtext").focus();
+}
+$("dlg").addEventListener("close", () => { if ($("dlg").returnValue === "ok" && dlgDone) dlgDone($("dlgtext").value.trim()); dlgDone = null; });
+async function post(body) {
+  const r = await fetch("/api/flight", { method: "POST", body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) alert(j.error || "failed");
+  poll(true);
+  return j;
+}
+$("markbtn").onclick = () => askNote("Mark the drone's position now", note => post({ action: "mark", note }));
+$("marks").onclick = e => {
+  const b = e.target.closest("button"), card = e.target.closest(".mk"); if (!card) return;
+  const m = F.markers.find(x => x.id === +card.dataset.id); if (!m) return;
+  if (b && b.dataset.act === "edit") askNote(`Edit note ${m.id}`, note => post({ action: "note", id: m.id, note }), m.note);
+  else if (b && b.dataset.act === "del") { if (confirm(`Delete mark ${m.id}?`)) post({ action: "delete", id: m.id }); }
+  else { setFollow(false); cam.tx = m.x; cam.ty = m.y; cam.tz = m.z / 2; cam.dist = Math.min(cam.dist, 40); dirty = true; }
+};
+$("startbtn").onclick = () => {
+  if (F.active) { if (confirm("Stop recording this flight? The path and marks stay saved.")) post({ action: "stop" }); }
+  else if (!F.n || confirm("Start a new flight? The current path and marks stay saved in their file, and the view starts empty.")) post({ action: "start" });
+};
+
+// ---------------- data: 5 updates a second, only the new path points each time
+const fmtT = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+function render() {
+  const m = M || {}, v = m.values || {}, d = F.drone;
+  // flight controls
+  $("startbtn").textContent = F.active ? "■ Stop flight" : "▶ Start flight";
+  $("startbtn").classList.toggle("danger", F.active); $("startbtn").classList.toggle("primary", !F.active);
+  $("startbtn").disabled = !F.local;
+  const dur = F.t0 ? ((F.active ? Date.now() / 1000 : F.t_end) - F.t0) : 0;
+  $("flightinfo").innerHTML = (F.active ? `<span class="ok">● Recording</span> · ${fmtT(dur)} · ` : F.t0 ? `Last flight: ${fmtT(dur)} · ` : "No flight yet · ")
+    + `${F.n} points${F.file ? " · saved as " + esc(F.file) : ""}` + (F.local ? "" : "<br>Start and stop on the laptop that runs Vision.");
+  // telemetry
+  const FIX = ["no GPS", "no fix", "2D fix", "3D fix", "DGPS", "RTK float", "RTK fixed"];
+  $("tstat").innerHTML = !m.on ? '<span class="bad">off</span><span>connect it on the <a href="/">camera list page</a></span>'
+    : `<span>link</span><b class="${m.connected ? "ok" : "bad"}">${m.connected ? "OK" : "LOST " + (m.hb_age || 0).toFixed(0) + " s · reconnecting"}</b>
+       <span>GPS</span><b>${v.sats == null ? "--" : v.sats + " sats · " + (FIX[v.fix] || "")}</b>
+       <span>mode</span><b>${esc(v.mode || "--")} ${v.armed ? "· armed" : ""}</b>
+       <span>battery</span><b>${v.volt == null ? "--" : v.volt.toFixed(2) + " V"}</b>
+       <span>position</span><b>${d ? d.lat.toFixed(6) + ", " + d.lon.toFixed(6) : "--"}</b>`;
+  $("lost").style.display = m.on && !m.connected ? "block" : "none";
+  $("lost").textContent = `TELEMETRY LOST ${(m.hb_age || 0).toFixed(0)} s · reconnecting every 3 s · showing the last known position`;
+  $("nogps").style.display = d ? "none" : "grid";
+  $("nogps").textContent = !m.on ? "Connect the drone's telemetry first (camera list page → Drone telemetry)."
+    : "Waiting for a GPS position. The path is drawn from GPS: it needs a fix, outdoors.";
+  // way home: distance, how far to turn from the current heading, height
+  if (d && F.home) {
+    const dx = F.home.x - d.x, dy = F.home.y - d.y, dist = Math.hypot(dx, dy);
+    const brg = (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360, hdg = d.yaw == null ? null : d.yaw;
+    $("hdist").textContent = dist < 1.5 ? "at home" : `${dist.toFixed(0)} m`;
+    if (hdg == null) { $("hturn").textContent = `home bearing ${brg.toFixed(0)}°`; $("arrow").style.transform = `rotate(${brg}deg)`; }
+    else {
+      const turn = ((brg - hdg + 540) % 360) - 180;
+      $("arrow").style.transform = `rotate(${turn}deg)`;
+      $("hturn").textContent = dist < 1.5 ? "you are over home" : Math.abs(turn) < 10 ? `straight ahead · bearing ${brg.toFixed(0)}°`
+        : `turn ${turn < 0 ? "LEFT" : "RIGHT"} ${Math.abs(turn).toFixed(0)}° · bearing ${brg.toFixed(0)}°`;
+    }
+    $("halt").textContent = `${d.z.toFixed(1)} m`; $("hhdg").textContent = hdg == null ? "--" : `${hdg.toFixed(0)}°`;
+    $("hgs").textContent = v.gs == null ? "--" : `${v.gs.toFixed(1)} m/s`;
+  }
+  // marks list
+  $("mkcount").textContent = F.markers.length ? `(${F.markers.length})` : "";
+  $("marks").innerHTML = F.markers.length ? F.markers.slice().reverse().map(mk => `
+    <div class="mk" data-id="${mk.id}"><div class="t">${mk.id}. ${F.t0 ? fmtT(Math.max(0, mk.t - F.t0)) + " into the flight · " : ""}${mk.z.toFixed(1)} m high${mk.lat ? ` · ${mk.lat.toFixed(6)}, ${mk.lon.toFixed(6)}` : ""}</div>
+    <div class="n">${esc(mk.note || "(no note)")}</div>
+    <div class="acts"><button data-act="edit">Edit note</button><button data-act="del">Delete</button></div></div>`).join("")
+    : '<div class="note">None yet.</div>';
+}
+let busy = false;
+async function poll(once) {
+  if (!busy) {
+    busy = true;
+    try {
+      const j = await (await fetch(`/api/flight?since=${points.length}`)).json();
+      if (j.t0 !== t0 || j.n < points.length) { points = []; t0 = j.t0; if (j.points.length !== j.n) { busy = false; return poll(once); } }
+      if (j.points.length) points = points.concat(j.points);
+      F = j; M = j.mav; render(); dirty = true;
+    } catch (e) { $("lost").style.display = "block"; $("lost").textContent = "Vision not reachable · retrying"; }
+    busy = false;
+  }
+  if (!once) setTimeout(poll, 200);
+}
+resize(); poll();
+</script>
+</body>
+</html>

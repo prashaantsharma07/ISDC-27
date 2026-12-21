@@ -35,6 +35,7 @@
 <main>
   <header>
     <h1>Vision · choose a camera</h1>
+    <button id="flight" class="primary" onclick="location.href='/flight'" title="Live 3D path from GPS and telemetry, with marked points">✈ 3D flight view</button>
     <button id="rescan" class="host">↻ Scan again</button>
     <button id="quit" class="host">Quit Vision</button>
   </header>
@@ -154,7 +155,7 @@ function renderMav(m) {
   if (m.on) { $("mavport").value = m.port; $("mavbaud").value = m.baud; }
   $("mavstatus").innerHTML = m.connected
     ? `<span class="ok">✓ Connected</span> · ${esc(m.vehicle)}, system ${m.sysid} · ${esc(m.port)} @ ${m.baud} · heartbeat OK`
-    : m.on ? `<span class="bad">⚠ No heartbeat for ${m.hb_age} s</span> · ${esc(m.error || "waiting for the drone…")}`
+    : m.on ? `<span class="bad">⚠ ${m.hb_age == null ? "No heartbeat yet" : "Telemetry lost " + m.hb_age.toFixed(0) + " s"}: retrying every 3 s</span> · ${esc(m.error || "waiting for the drone…")}`
     : m.error ? `<span class="bad">✗ ${esc(m.error)}</span>`
     : "Not connected. Plug in the telemetry radio (or the Pixhawk USB cable), pick its port and press Connect.";
   $("mavpick").style.display = m.on ? "" : "none";
@@ -171,7 +172,7 @@ $("mavform").onsubmit = async e => {
   const port = $("mavport").value.trim();
   if (!port) return alert("Pick the serial port first");
   mavBusy = true; $("mavbtn").disabled = true;
-  $("mavstatus").textContent = `Connecting to ${port}… waiting for the drone's heartbeat (up to 5 s)`;
+  $("mavstatus").textContent = `Connecting to ${port}… waiting for the drone's heartbeat (up to 5 s, then it keeps trying)`;
   const m = await mavPost({ port, baud: +$("mavbaud").value });
   mavBusy = false; $("mavbtn").disabled = false;
   if (!m.fields) { $("mavstatus").innerHTML = `<span class="bad">✗ ${esc(m.error)}</span>`; return; }
