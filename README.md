@@ -71,7 +71,7 @@ into these problems:
 | # | Our answer | Where |
 |---|---|---|
 | 1 | **Both FPV feeds inside the ground station** (two camera panels), and **any camera full screen on any laptop** over the LAN | Telemetry, Vision |
-| 2 | **3D flight view**: the drone's path drawn live in 3D from GPS and telemetry, with home, height, and a **"turn left 40°, 32 m to home"** readout. Needs no camera | Vision → ✈ 3D flight |
+| 2 | **3D flight view**: the drone as a blue dot on the **satellite map**, in 2D, 3D (at its real height above the ground) or a free view, with its path, home and a **"turn left 40°, 32 m to home"** readout. Needs no camera | Vision → ✈ 3D flight |
 | 3 | **Telemetry never gives up**: 3 s without a heartbeat → reopen the link every 3 s until the drone answers. The last values stay on screen, clearly marked LOST | Vision, Ground Station |
 | 4 | **Camera watchdog**: 3 s without a new frame → the camera is reopened by itself. Plus a **↻ Reconnect camera** button (`R`) | Vision |
 | 5 | The **Pilot role owns the radio** and hands the data to Telemetry over UDP; the warning **names the program** holding the port | Ground Station |
@@ -226,9 +226,16 @@ but numbers alone don't tell you where the drone is or how to get it back.
 **The answer:** **✈ 3D flight view** (button on the camera list, link in every viewer). It runs **separately from
 the cameras**: it needs only the telemetry link and GPS.
 
-- **▶ Start flight** begins recording. The path is drawn live in 3D: metres east, north and up from **home**
-  (the autopilot's home, where RTL goes), with its **shadow on the ground** and height poles so height reads at
-  a glance, and the drone as an arrow along its heading.
+- **On the real map.** The ground is **satellite imagery** (Esri World Imagery, the same offline tiles as the
+  ground station's maps; missing tiles are fetched and kept whenever the laptop is online, like Mission Planner's
+  cache). The drone is a **blue dot with a white outline** locked to its GPS position; the white tick on it shows
+  where the nose points.
+- **Three views:** **2D** = straight down, north up, locked on the drone, like Mission Planner. **3D** = tilted and
+  following the drone: the dot floats at its **real height** with a line down to its spot on the map, so you see
+  where it is with respect to the ground. **Free view** = drag to rotate, Shift/right-drag to move, wheel to zoom,
+  like a 3D model (touching the view switches to it; 2D or 3D locks back on the drone).
+- **▶ Start flight** records the path: metres east, north and up from **home** (the autopilot's home, where RTL
+  goes), with its shadow on the ground and height poles in 3D.
 - **Way home**, top left, big: **distance to home**, **which way to turn from the current heading** ("turn LEFT
   40°"), height, heading and speed. The arrow points where to go relative to the nose.
 - **📍 Mark a point with a note** (`M`): the drone's position now, or **click anywhere on the path** to mark that
@@ -236,12 +243,12 @@ the cameras**: it needs only the telemetry link and GPS.
   view there, edit or delete it), and are shared with every laptop at once.
 - **Telemetry lost?** The path and the **last known position** stay on screen under a red banner while the link
   reconnects every 3 s; the gap is drawn dashed, because it is not flown path.
-- **Views:** drag = rotate, Shift/right-drag = move, wheel = zoom; **Follow drone**, **Top view**, **3D view**,
-  **Whole flight**.
 - **Saved after every change** to `vision/flights/flight_<date>.json` (path, marks, notes, GPS), so a crash or a
   closed lid loses nothing; the last flight comes back when Vision starts. Useful for the post-flight report too.
 
-It needs a **GPS position** (outdoors, 3D fix). Indoors it says so and waits.
+It needs a **GPS position** (outdoors, 3D fix); indoors it says so and waits. Download the map for the field
+once while online: `ground_station/.venv/bin/python ground_station/tools/prefetch_tiles.py --preset thapar` (or
+`--preset dsu`); without tiles the view falls back to a grid.
 
 ---
 

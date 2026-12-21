@@ -378,6 +378,42 @@ class Mav:
                 "fields": self.fields, "values": {k: v for k, v in self.v.items() if k not in ("rng_t", "pos_t")}}
 
 
+# ------------------------------------------------------------------ satellite map tiles for the flight view
+# Same files as the ground station's offline maps (ground_station/tools/prefetch_tiles.py, Esri World Imagery,
+# zoom 14-19). A missing tile is fetched once when online and saved there, so it also works offline next time.
+TILE_DIR = os.path.join(os.path.dirname(HERE), "ground_station", "tiles")
+TILE_URL = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+_tile_fail: dict = {}  # key -> time of the last failed download (offline: don't retry every frame)
+
+
+def map_tile(z: int, x: int, y: int) -> tuple[bytes, str] | None:
+    if not (0 <= z <= 20 and 0 <= x < 2 ** z and 0 <= y < 2 ** z):
+        return None
+    for ext, ctype in (("jpg", "image/jpeg"), ("png", "image/png")):
+        f = os.path.join(TILE_DIR, str(z), str(x), f"{y}.{ext}")
+        if os.path.exists(f):
+            with open(f, "rb") as fh:
+                return fh.read(), ctype
+    key = (z, x, y)
+    if time.time() - _tile_fail.get(key, 0) < 120:
+        return None
+    try:
+        import urllib.request
+
+        req = urllib.request.Request(TILE_URL.format(z=z, x=x, y=y), headers={"User-Agent": "teammars-vision-tilecache/1.0"})
+        with urllib.request.urlopen(req, timeout=4) as resp:
+            data = resp.read()
+        f = os.path.join(TILE_DIR, str(z), str(x), f"{y}.jpg")
+        os.makedirs(os.path.dirname(f), exist_ok=True)
+        with open(f + ".tmp", "wb") as fh:
+            fh.write(data)
+        os.replace(f + ".tmp", f)
+        return data, "image/jpeg"
+    except Exception:
+        _tile_fail[key] = time.time()
+        return None
+
+
 # ------------------------------------------------------------------ 3D flight path (works without any camera)
 class Flight:
     """Records the drone's path while a flight runs, plus points the crew marks with a note.
@@ -522,7 +558,10 @@ class Flight:
                 home = {"x": round(hx, 2), "y": round(hy, 2)}
             elif self.origin:
                 home = {"x": 0.0, "y": 0.0}
+            v = self.mav.v
+            frame = self.origin or v.get("home") or ([v["lat"], v["lon"]] if "lat" in v else None)
             return {"active": self.active, "t0": self.t0, "t_end": self.t_end, "origin": self.origin, "home": home,
+                    "frame": frame,  # lat/lon of x=0, y=0 for every position in this answer (the map needs it)
                     "n": len(self.points), "points": self.points[since:] if since <= len(self.points) else self.points,
                     "markers": self.markers, "drone": self.drone(), "file": os.path.basename(self.file),
                     "home_is_autopilot": bool(self.mav.v.get("home"))}
@@ -858,6 +897,16 @@ def make_handler(app: Vision):
                     return self._json([])
                 skip = {f.src for f in app.feeds.values() if isinstance(f.src, int)}
                 return self._json(probe_devices(skip))
+            if parts[0] == "tiles" and len(parts) == 4 and all(p.removesuffix(".jpg").removesuffix(".png").isdigit() for p in parts[1:]):
+                t = map_tile(*(int(p.removesuffix(".jpg").removesuffix(".png")) for p in parts[1:]))
+                if not t:
+                    return self.send_error(404, "tile not downloaded (run ground_station/tools/prefetch_tiles.py online)")
+                self.send_response(200)
+                self.send_header("Content-Type", t[1])
+                self.send_header("Content-Length", str(len(t[0])))
+                self.send_header("Cache-Control", "max-age=86400")
+                self.end_headers()
+                return self.wfile.write(t[0])
             if path == "/flight":
                 return self._file("flight.html")
             if path == "/api/flight":
