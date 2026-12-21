@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Download map tiles for the flying field ONCE while online, so the pilot and
-mission maps work with no internet at the venue.
+"""Download map tiles for the flying field ONCE while online, so Vision's 3D
+flight view has its satellite map with no internet at the venue.
 
   python tools/prefetch_tiles.py --preset thapar            # practice field, Thapar Institute, Patiala
   python tools/prefetch_tiles.py --preset dsu               # ISDC venue, DSU Devarakaggalahalli campus
@@ -8,8 +8,7 @@ mission maps work with no internet at the venue.
   python tools/prefetch_tiles.py --lat 30.3564 --lon 76.3625 --radius 600 --source osm
 
 Default zooms 14-19 (about 1k tiles for 600 m, ~10-20 MB). Copy the
-resulting tiles/ folder to the pilot and mission laptops (same place in the
-ground-station folder). Satellite imagery: Esri World Imagery (respect their
+resulting vision/tiles/ folder to other laptops (same place). Satellite imagery: Esri World Imagery (respect their
 terms: personal/educational use, attribution). Street map: OpenStreetMap
 (keep downloads small; their tile policy forbids bulk scraping).
 """

@@ -231,7 +231,7 @@ function draw() {
   const flat = cam.mode === "2d", Z = z => flat ? 0 : z;               // 2D: everything on the map
   const mapTiles = drawMap();
   if (mapTiles) { ctx.fillStyle = "rgba(10,10,15,.22)"; ctx.fillRect(0, 0, W, H); }   // a little darker, so the path stands out
-  $("maptip").textContent = mapTiles || !F || !F.frame ? "" : "No map tiles here yet: run ground_station/tools/prefetch_tiles.py once online (or stay online: tiles download as you look)";
+  $("maptip").textContent = mapTiles || !F || !F.frame ? "" : "No map tiles here yet: run vision/tools/prefetch_tiles.py once online (or stay online: tiles download as you look)";
   // ground grid sized to the flight, step 1-2-5 so there are ~10-20 lines
   const e = extent(), span = Math.max(e.x1 - e.x0, e.y1 - e.y0, 20);
   const step = [1, 2, 5, 10, 20, 50, 100, 200, 500].find(s => span / s <= 16) || 1000;

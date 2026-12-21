@@ -5,7 +5,6 @@ import os
 import subprocess
 
 # DirectShow opens USB capture cards fast and honours MJPG + 1280x720; Media Foundation is the fallback.
-# If `gs.py check` reports queued frames on a laptop, set the camera's "backend": "msmf" in config.json.
 CAMERA_API = "CAP_DSHOW"
 CAMERA_API_FALLBACK = "CAP_MSMF"
 _NO_WINDOW = 0x08000000           # CREATE_NO_WINDOW

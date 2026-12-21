@@ -10,3 +10,7 @@ vision/*.pt
 .teammars/
 # Vision 3D flight recordings
 vision/flights/
+# offline map tiles (setup downloads them)
+vision/tiles/
+# left behind on laptops that had the removed Ground Station (its .venv, flight data)
+/ground_station/

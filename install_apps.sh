@@ -1,7 +1,7 @@
 #!/bin/bash
 # Laptop install / update of the TeamMARS apps. Safe to run again; it keeps your settings.
 #   bash install_apps.sh [path-to-ISDC-27-clone]
-# Telemetry v3.0 (fixed start-up), Vision (YOLO) camera server, Ground Station (role menu) + dock icons.
+# Telemetry v3.0 (fixed start-up), Vision (YOLO) camera server + dock icons.
 set -euo pipefail
 REPO="${1:-$HOME/ISDC-27}"
 BRANCH="${BRANCH:-main}"
@@ -46,11 +46,7 @@ ln -sfn "$V" "$HOME/TeamMARS-vision"
 pkill -f teammars_vision.py 2>/dev/null || true   # restart on the new version
 bash "$V/setup.sh"
 
-echo "== 4. Ground station (packages for every role; large download the first time)"
-command -v zenity >/dev/null || sudo apt-get install -y zenity   # the role menu
-bash "$REPO/ground_station/setup.sh" all
-
-echo "== 5. launchers + dock"
+echo "== 4. launchers + dock"
 mkdir -p "$LA" "$HOME/.cache"
 cat > "$LA/telemetry.desktop" <<EOD
 [Desktop Entry]
@@ -65,15 +61,17 @@ Categories=Science;Engineering;
 StartupWMClass=Telemetry
 EOD
 sed "s#@HOME@#$HOME#g" "$V/vision.desktop" > "$LA/vision.desktop"
-sed "s#@GS@#$REPO/ground_station#g" "$REPO/ground_station/ground-station.desktop" > "$LA/ground-station.desktop"
+# the Ground Station app was removed: take away its icon and start-at-login entries (its data is left alone)
+rm -f "$LA/ground-station.desktop" "$HOME"/.config/autostart/isdc-{pilot,mission,front,down}.desktop
+[ ! -d "$REPO/ground_station" ] || echo "note: $REPO/ground_station is no longer used; copy out flight_data/ if you want it, then delete the folder"
 rm -f "$LA/teammars-fpv-detector.desktop"   # old app launcher (its own files are left alone)
 update-desktop-database "$LA" 2>/dev/null || true
 python3 -I - <<'EOP'
 import ast, subprocess
 key = ["org.gnome.shell", "favorite-apps"]
 cur = ast.literal_eval(subprocess.check_output(["gsettings", "get", *key], text=True).replace("@as ", ""))
-ours = ["telemetry.desktop", "vision.desktop", "ground-station.desktop"]
-old = {"teammars-telemetry.desktop", "teammars-vision.desktop", "teammars-detect.desktop", "teammars-pid-tuner.desktop", "teammars-fpv-detector.desktop"}
+ours = ["telemetry.desktop", "vision.desktop"]
+old = {"teammars-telemetry.desktop", "teammars-vision.desktop", "teammars-detect.desktop", "teammars-pid-tuner.desktop", "teammars-fpv-detector.desktop", "ground-station.desktop"}
 new = [a for a in cur if a not in old and a not in ours] + ours
 subprocess.check_call(["gsettings", "set", *key, str(new)])
 print("dock:", new)
@@ -81,4 +79,4 @@ EOP
 
 # other laptops reach Vision on port 8090; only matters if the Ubuntu firewall is switched on
 if command -v ufw >/dev/null && sudo -n true 2>/dev/null && sudo ufw status | grep -q active; then sudo ufw allow 8090/tcp; fi
-echo "Done: Telemetry, Vision (YOLO) and Ground Station are on the dock."
+echo "Done: Telemetry and Vision (YOLO) are on the dock."

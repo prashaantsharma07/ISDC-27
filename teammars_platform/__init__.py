@@ -1,6 +1,6 @@
 """teammars_platform: the one place that knows which operating system we are on.
 
-Feature code (Vision, Ground Station, future apps) calls these functions instead of touching
+Feature code (Vision, future apps) calls these functions instead of touching
 /dev, /sys, COM ports, dock files, firewalls or process tools directly. Each function has a
 Linux, Windows and macOS implementation, so a feature written once runs on all three.
 

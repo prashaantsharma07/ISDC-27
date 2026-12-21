@@ -10,13 +10,13 @@ Optional helper for **Telemetry**. It reads the drone camera, runs **YOLO object
 | `edges` | edge outline view (OpenCV Canny) — helps in haze / low contrast | very light |
 | `none` | pass-through | — |
 
-**Why a separate process?** AI is heavy. Running it outside the ground station means it can never freeze
+**Why a separate process?** AI is heavy. Running it outside Telemetry means it can never freeze
 telemetry, the map or the controls. If it stops, panel 2 just shows "Connecting…" and keeps retrying.
 
 ## Use
 
 ```bash
-./setup.sh            # once, online (~1.6 GB: CPU PyTorch + Ultralytics + OpenCV + the YOLO model + pymavlink)
+./setup.sh            # once, online (~1.6 GB: CPU PyTorch + Ultralytics + OpenCV + the YOLO model + pymavlink + field maps)
 ./run_vision.sh       # or click "Vision (YOLO)" on the dock
 ```
 
@@ -52,7 +52,7 @@ a lost ground station from the autopilot's failsafe. A serial port can only be o
 or QGC has the radio, forward MAVLink to Vision over UDP and type that as the port (e.g. `udpin:0.0.0.0:14551`).
 
 **3D flight view (`/flight`).** For when the FPV video drops and the pilot is blind: the drone as a blue dot on the
-satellite map (offline tiles from `ground_station/tiles`, missing ones fetched and kept when online), in **2D**
+satellite map (offline tiles in `tiles/`, downloaded by `tools/prefetch_tiles.py`, missing ones fetched and kept when online), in **2D**
 (straight down, north up), **3D** (tilted, the dot at its real height with a line to the ground) or **Free view**
 (rotate / move / zoom), with its path, the way home ("turn LEFT 40°, 32 m"), height, heading and speed. **Start flight** records; **Mark** (`M`) or a click on the path adds a point with
 a note, shared with every laptop. It needs no camera, keeps the last known position while telemetry reconnects, and

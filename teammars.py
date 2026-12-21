@@ -2,10 +2,10 @@
 """teammars: the same commands on Linux, Windows and macOS.
 
   teammars list                 apps in teammars.toml and whether they run
-  teammars run <app>            start it (vision, pilot, mission, front, down, telemetry)
+  teammars run <app>            start it (vision, telemetry)
   teammars stop [<app>|all]     stop it (default: everything started by teammars)
   teammars status               what runs, and whether it answers
-  teammars install [<project>|all] [--role ROLE]
+  teammars install [<project>|all]
                                 Python environment + packages (+ that project's own installer)
   teammars check                this laptop: OS, cameras, radio, IPs, ports, environments
   teammars firewall             open the manifest ports for the other laptops (admin)
@@ -193,22 +193,17 @@ def run_step(argv, cwd, env=None):
         raise SystemExit("step failed (exit %d): %s" % (r.returncode, " ".join(argv)))
 
 
-def install_project(m, proj, role):
+def install_project(m, proj):
     p = m["projects"][proj]
     d = project_dir(m, proj)
     print("== %s (%s)" % (proj, tp.OS))
     setup = per_os(p.get("setup"))
     env = clean_env()
-    needs_role = setup and any("{role}" in s for s in setup)
-    if setup and (role or not needs_role):
-        # the project's own installer for this OS (on Ubuntu: exactly the existing setup.sh;
-        # on Windows: setup.bat <role>, which also picks the CUDA build of PyTorch for an NVIDIA GPU)
-        run_step([s.replace("{role}", role or "all") for s in setup], d, env)
+    if setup:
+        # the project's own installer for this OS (on Ubuntu: exactly the existing setup.sh)
+        run_step(setup, d, env)
         return
-    if needs_role:
-        print("  (no --role given: generic install for every role; add --role front|down|pilot|mission "
-              "to use the project's own installer for one role)")
-    # generic install: virtual environment + requirements (+ a step after, e.g. fetch the YOLO weights)
+    # generic install: virtual environment + requirements (+ steps after, e.g. fetch the YOLO weights)
     venv = os.path.join(d, p.get("venv", ".venv"))
     py = tp.venv_python(venv)
     uv = shutil.which("uv")
@@ -220,8 +215,8 @@ def install_project(m, proj, role):
         if uv and extra:
             extra.append("--index-strategy=unsafe-best-match")
         run_step(pip + extra + ["-r", p["requirements"]], d, env)
-    if p.get("after_install"):
-        run_step([py if s == "python" else s for s in p["after_install"]], d, env)
+    for step in p.get("after_install", []):
+        run_step([py if s == "python" else s for s in step], d, env)
 
 
 def cmd_install(m, a):
@@ -229,7 +224,7 @@ def cmd_install(m, a):
     for proj in projects:
         if proj not in m["projects"]:
             raise SystemExit("unknown project %r. Projects: %s" % (proj, ", ".join(m["projects"])))
-        install_project(m, proj, a.role)
+        install_project(m, proj)
     tcp = sorted({p for app in m["apps"].values() if app.get("project") in projects for p in app.get("tcp", [])})
     udp = sorted({p for app in m["apps"].values() if app.get("project") in projects for p in app.get("udp", [])})
     if (tcp or udp) and not a.no_firewall:
@@ -270,7 +265,7 @@ def add_launcher_shortcut():
         icon = png_to_ico([os.path.join(ROOT, "brand", "MARS_logo_%d.png" % n) for n in (32, 48, 64, 256)],
                           os.path.join(tp.data_dir(), "TeamMARS.ico"))
     return tp.add_shortcut("TeamMARS", [py, os.path.join(ROOT, "teammars.py"), "launcher"], icon,
-                           "TeamMARS ground station launcher")
+                           "TeamMARS launcher")
 
 
 def check_report(m):
@@ -340,7 +335,6 @@ def main(argv=None):
     i = sub.add_parser("install")
     i.add_argument("what", nargs="?", help="project name or 'all'")
     i.add_argument("--no-shortcut", action="store_true", help="do not add the TeamMARS launcher icon")
-    i.add_argument("--role", help="ground station role for installers that take one")
     i.add_argument("--no-firewall", action="store_true")
     sub.add_parser("check")
     sub.add_parser("firewall", help="let the other laptops reach this one's ports (admin)")

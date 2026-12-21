@@ -1,7 +1,6 @@
 """The TeamMARS launcher: a small web menu at http://localhost:8000, the same on Linux, Windows and macOS.
 
-It replaces the old Ubuntu-only menu. Pick what this laptop runs (Pilot / Mission / Front / Down,
-Vision, Telemetry), start and stop it, see whether it answers, read its log, and see the laptop check.
+Pick what this laptop runs (Vision, Telemetry), start and stop it, see whether it answers, read its log, and see the laptop check.
 Everything it lists comes from teammars.toml, so a new app shows up here without touching this file.
 
 Only this laptop can use it (it listens on 127.0.0.1): nobody on the LAN can start or stop your apps.
@@ -73,8 +72,7 @@ class Launcher:
             apps.append({"name": name, "title": app.get("title", name), "running": running,
                          "answers": bool(running and health and teammars.answers(health, 0.4)),
                          "open": app.get("open"), "ready": ready, "why": why, "needs": app.get("needs", []),
-                         "ports": app.get("tcp", []), "busy": self.busy.get(name), "msg": self.msg.get(name, ""),
-                         "role": app.get("project") == "ground_station"})
+                         "ports": app.get("tcp", []), "busy": self.busy.get(name), "msg": self.msg.get(name, "")})
         if time.time() - self.check_t > 20:
             self.refresh_check()
         return {"os": tp.OS, "apps": apps, "check": self.check, "ips": tp.local_ips()}
@@ -213,7 +211,6 @@ td:first-child{width:130px;color:var(--dim)}pre{background:#000;border:1px solid
 </style></head><body>
 <header><img src="/logo.png" alt=""><h1>TeamMARS</h1><span class="os" id="os"></span></header>
 <main>
-<h2>What should this laptop run?</h2><div class="grid" id="roles"></div>
 <h2>Apps</h2><div class="grid" id="tools"></div>
 <h2>This laptop <button class="ghost" style="margin-left:8px;padding:3px 10px" onclick="post('/api/check')">Check again</button></h2>
 <table id="check"></table>
@@ -245,8 +242,7 @@ async function loadLog(){if(!logApp)return;const t=await (await fetch("/api/log/
 async function refresh(){
   try{S=await (await fetch("/api/state")).json();}catch(e){$("os").textContent="launcher stopped";return;}
   $("os").textContent=S.os+(S.ips.length?" · "+S.ips.join(", "):"");
-  $("roles").innerHTML=S.apps.filter(a=>a.role).map(card).join("");
-  $("tools").innerHTML=S.apps.filter(a=>!a.role).map(card).join("");
+  $("tools").innerHTML=S.apps.map(card).join("");
   $("check").innerHTML=S.check.map(r=>`<tr><td><span class="dot ${r.ok===true?"ok":r.ok===false?"warn":""}"></span>${esc(r.label)}</td><td>${esc(r.text)}</td></tr>`).join("");
   loadLog();
 }
