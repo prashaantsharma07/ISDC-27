@@ -2,7 +2,7 @@
 """teammars: the same commands on Linux, Windows and macOS.
 
   teammars list                 apps in teammars.toml and whether they run
-  teammars run <app>            start it (vision, telemetry)
+  teammars run <app>            start it (vision, ground_station, telemetry)
   teammars stop [<app>|all]     stop it (default: everything started by teammars)
   teammars status               what runs, and whether it answers
   teammars install [<project>|all]

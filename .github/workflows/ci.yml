@@ -49,18 +49,32 @@ jobs:
           done
           curl -fs http://127.0.0.1:8099/api/state
           curl -fs http://127.0.0.1:8099/api/devices
-          curl -fs http://127.0.0.1:8099/api/flight
-          curl -fs -o /dev/null http://127.0.0.1:8099/flight
           kill %1 || true
 
-      - name: Vision self-tests (telemetry reconnect, 3D flight recorder, camera watchdog)
-        if: runner.os == 'Linux'   # they use a pseudo serial port (pty)
+      - name: Ground Station starts and answers (no drone, no map tiles)
+        shell: bash
+        run: |
+          cd ground_station
+          python ground_station.py --port 8098 --no-browser --data "$RUNNER_TEMP" > ../gs.log 2>&1 &
+          for i in $(seq 1 40); do
+            curl -fs http://127.0.0.1:8098/api/state > /dev/null && break
+            sleep 1
+          done
+          curl -fs -o /dev/null http://127.0.0.1:8098/
+          curl -fs http://127.0.0.1:8098/api/state
+          curl -fs http://127.0.0.1:8098/api/flights
+          curl -fs -o /dev/null http://127.0.0.1:8098/leaflet/leaflet.js
+          kill %1 || true
+
+      - name: Ground Station self-test (UDP link, reconnect, flight recorder, marks)
+        run: python ground_station/test_ground_station.py
+
+      - name: Vision self-test (camera watchdog)
         run: |
           cd vision
-          python -I test_telemetry.py
           python -I test_camera.py
 
       - name: Logs
         if: always()
         shell: bash
-        run: cat vision.log 2>/dev/null || true
+        run: cat vision.log gs.log 2>/dev/null || true

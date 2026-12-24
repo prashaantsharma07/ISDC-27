@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ground Station</title>
+<link rel="icon" href="/logo.png">
+<link rel="stylesheet" href="/leaflet/leaflet.css">
+<style>
+  :root { --bg: #0A0A0F; --card: #15111d; --line: #3a3048; --purple: #9D2EF7; --lilac: #cf9bff; --snow: #FFFAFA; --dim: #c0b7cc;
+          --ok: #35d07f; --warn: #ffb938; --red: #b3121d; --mark: #ffd166; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; }
+  body { display: flex; flex-direction: column; background: var(--bg); color: var(--snow); font: 15px/1.4 system-ui, sans-serif; }
+  button, select, input { font: inherit; color: var(--snow); }
+  button, select, input[type=text] { min-height: 40px; background: #221b2e; border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; }
+  button, select, summary { cursor: pointer; } button:hover:enabled { border-color: var(--lilac); }
+  button.primary { background: var(--purple); border-color: var(--purple); font-weight: 650; } button.danger { background: var(--red); border-color: var(--red); }
+  button:disabled { cursor: default; background: #221b2e; border-color: var(--line); color: var(--dim); }
+  :focus-visible { outline: 3px solid var(--lilac); outline-offset: 2px; }
+  small, .dim { color: var(--dim); font-size: 13px; font-weight: 400; } h2 { font-size: 15px; font-weight: 650; margin: 0; }
+
+  header { display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
+  header img { width: 38px; height: 38px; } h1 { font-size: 18px; margin: 0; white-space: nowrap; }
+  nav { display: flex; gap: 4px; margin: 0 auto 0 12px; }
+  nav a { color: var(--dim); text-decoration: none; padding: 8px 14px; border-radius: 8px; font-weight: 600; }
+  nav a:hover { color: var(--snow); } nav a[aria-current] { color: var(--snow); background: #2b1a3d; box-shadow: inset 0 -3px var(--purple); }
+  .pill { display: flex; align-items: center; gap: 8px; font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .pill::before { content: ""; width: 11px; height: 11px; border-radius: 50%; background: var(--dim); }
+  .pill.ok::before { background: var(--ok); } .pill.warn { color: var(--warn); } .pill.warn::before { background: var(--warn); }
+  .pill.rec::before { background: #ff4d5a; animation: blink 1.4s infinite; } @keyframes blink { 50% { opacity: .25; } }
+  header .pill { margin-left: 8px; }
+
+  #lost { background: var(--red); padding: 9px 16px; text-align: center; font-size: 17px; font-weight: 650; }
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 372px; }
+  #left { display: flex; flex-direction: column; min-width: 0; }
+  #nums { display: grid; grid-template-columns: repeat(4, 1fr); margin: 0; border-bottom: 1px solid var(--line); }
+  #nums > div { padding: 8px 16px 6px; } #nums > div + div { border-left: 1px solid var(--line); }
+  #nums dt { color: var(--dim); font-size: 14px; white-space: nowrap; } #nums dd { margin: 0; font-size: 36px; line-height: 1.15; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #nums dd small { font-size: 18px; font-weight: 500; } #turn { font-size: 15px; font-weight: 500; margin-left: 10px; color: var(--dim); }
+  #turn svg { width: 18px; height: 18px; vertical-align: -3px; fill: var(--snow); }
+  .stale dd, .stale .sens b:not(.none) { opacity: .45; }
+  .bar { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 8px 16px; background: #2b1a3d; font-weight: 600; }
+  #mapbox { flex: 1; position: relative; min-height: 260px; }
+  #map { position: absolute; inset: 0; background: #101018; font: inherit; }
+  #follow { position: absolute; top: 10px; right: 10px; z-index: 1000; background: var(--bg); font-weight: 600; }
+  #follow[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--purple); }
+  #hint { position: absolute; left: 10px; right: 10px; bottom: 44px; z-index: 900; width: fit-content; max-width: 600px; padding: 8px 12px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); font-size: 13px; }
+  code { font: 13px ui-monospace, monospace; color: var(--snow); overflow-wrap: anywhere; user-select: all; }
+  #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 2000; padding: 12px 18px; border-radius: 8px; background: var(--snow); color: var(--bg); font-weight: 650; max-width: 90vw; }
+
+  .grid { border: solid #25202f; border-width: 1px 0 0 1px; }
+  .start, .pin { position: absolute; display: flex; align-items: center; white-space: nowrap; font: 700 13px system-ui, sans-serif; }
+  .start { transform: translate(-50%, -12px); flex-direction: column; gap: 4px; color: #06210f; }
+  .start::before { content: ""; width: 18px; height: 18px; border-radius: 50%; background: var(--ok); border: 3px solid #fff; box-shadow: 0 0 0 2px var(--bg); }
+  .start span { background: var(--ok); padding: 1px 7px; border-radius: 5px; box-shadow: 0 0 0 2px var(--bg); }
+  .pin { transform: translate(-14px, -100%); color: var(--bg); padding-bottom: 7px; pointer-events: none; }
+  .pin b { pointer-events: auto; position: relative; min-width: 28px; height: 28px; padding: 0 5px; display: grid; place-items: center; font-size: 15px; background: var(--mark); border: 2px solid var(--bg); border-radius: 14px; }
+  .pin b::after { content: ""; position: absolute; left: 7px; top: 100%; border: 5px solid transparent; border-top: 8px solid var(--bg); }
+  .pin span { margin-left: -6px; padding: 2px 8px 2px 10px; max-width: 170px; overflow: hidden; text-overflow: ellipsis; background: var(--bg); color: var(--snow); border-radius: 0 6px 6px 0; z-index: -1; }
+  .pin.sel b { background: #fff; box-shadow: 0 0 0 4px var(--purple); }
+  .drone { width: 40px; height: 40px; display: block; } .drone path { fill: #1677ff; stroke: #fff; stroke-width: 2.5; stroke-linejoin: round; } .lost .drone path { fill: #8b8b96; }
+  .lost::after { content: "last known"; position: absolute; top: 38px; left: 50%; transform: translateX(-50%); padding: 1px 7px; border-radius: 5px; background: var(--bg); color: var(--snow); font: 600 12px system-ui; white-space: nowrap; }
+  .leaflet-tooltip { background: var(--bg); color: var(--snow); border: 1px solid var(--line); font: 600 14px system-ui; } .leaflet-tooltip-top::before { border-top-color: var(--bg); }
+  .leaflet-container .leaflet-control-attribution { background: rgba(10, 10, 15, .8); color: var(--dim); } .leaflet-control-attribution a { color: var(--snow); }
+  .leaflet-bar a, .leaflet-bar a:hover { background: var(--bg); color: var(--snow); border-color: var(--line); } .leaflet-touch .leaflet-bar a, .leaflet-bar a { width: 40px; height: 40px; line-height: 40px; } .leaflet-bar a.leaflet-disabled { background: #221b2e; color: #81788f; }
+  .leaflet-control-scale-line { background: rgba(10, 10, 15, .8); color: var(--snow); border-color: var(--snow); text-shadow: none; }
+
+  aside { border-left: 1px solid var(--line); padding: 14px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; }
+  .row { display: flex; gap: 8px; align-items: center; } .row select { flex: 1; min-width: 0; } #notehost { display: block; margin-top: 6px; }
+  #mark { width: 100%; min-height: 64px; font-size: 21px; } #mark kbd { font: 600 14px system-ui; border: 1px solid; border-radius: 5px; padding: 1px 7px; margin-left: 8px; opacity: .85; }
+  #why { margin: 6px 0 0; text-align: center; }
+  #namebox { margin-top: 8px; padding: 12px; border: 2px solid var(--mark); border-radius: 10px; background: var(--card); }
+  #namebox label { font-weight: 650; display: block; margin-bottom: 6px; } #namebox input { flex: 1; min-width: 0; } #namebox small { display: block; margin-top: 6px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .sens { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 10px; margin: 8px 0 0; }
+  .sens span { display: block; font-size: 12px; color: var(--dim); white-space: nowrap; } .sens b { font-size: 19px; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .sens b small { font-weight: 500; } .sens b.none { font-size: 14px; font-weight: 500; color: var(--dim); }
+  #marksec { flex: 1 0 200px; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+  #marks { flex: 1 1 0; overflow-y: auto; margin: 0 -4px; padding: 4px; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+  #marks li { flex: none; padding: 0; } #marks li.sel { border-color: var(--mark); } #marks .det { padding: 0 12px 12px; }
+  .mk { width: 100%; background: none; border: 0; text-align: left; display: grid; grid-template-columns: auto 1fr auto; gap: 0 10px; align-items: center; padding: 9px 12px; }
+  .mk .no { grid-row: span 2; min-width: 28px; height: 28px; border-radius: 14px; display: grid; place-items: center; background: var(--mark); color: var(--bg); font-weight: 700; }
+  .mk .nm { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sel .nm { white-space: normal; overflow-wrap: anywhere; }
+  .mk .hi { font-weight: 650; } .mk small { grid-column: 2 / 4; } .det .row { margin-top: 12px; } .det .row button { flex: 1; }
+
+  dialog { background: var(--card); color: var(--snow); border: 1px solid var(--line); border-radius: 14px; padding: 20px; width: min(560px, 94vw); } dialog::backdrop { background: rgba(0, 0, 0, .6); }
+  dialog h2 { font-size: 19px; margin-bottom: 10px; } dialog .row { justify-content: flex-end; margin-top: 16px; } #ask { width: min(420px, 94vw); font-size: 17px; }
+  .opt { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; margin-top: 8px; cursor: pointer; }
+  .opt:has(:checked) { border-color: var(--purple); box-shadow: inset 0 0 0 1px var(--purple); } .opt input { accent-color: var(--purple); width: 18px; height: 18px; margin: 2px 0; } .opt > :not(input) { grid-column: 2; }
+  #share { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); } #urls code { display: block; font-size: 19px; margin: 4px 0; }
+
+  @media (max-width: 1200px) { h1 { display: none; } nav { margin-left: 0; } }
+  @media (max-width: 860px) {
+    html, body { height: auto; } header { flex-wrap: wrap; gap: 8px; padding: 8px 12px; } header .pill { margin-left: 0; } header button { padding: 8px 10px; }
+    main { display: block; } #mapbox { height: 42vh; } aside { border: 0; overflow: visible; }
+    #nums > div { padding: 6px 8px; } #nums dt { font-size: 12px; } #nums dd { font-size: 22px; } #nums dd small { font-size: 13px; } #turn { display: block; margin: 0; font-size: 12px; } #turn svg { width: 13px; height: 13px; }
+    #marks { overflow: visible; } #mark kbd { display: none; } #lost { font-size: 15px; position: sticky; top: 0; z-index: 1500; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <img src="/logo.png" alt="TeamMARS">
+  <h1>Ground Station</h1>
+  <nav aria-label="Apps"><a href="/" aria-current="page">Map</a><a id="cams" href="#">Cameras</a></nav>
+  <span class="pill rec" id="rec" hidden></span>
+  <span class="pill" id="link">Connecting…</span>
+  <button id="setup" hidden>Connect &amp; share</button>
+</header>
+<div id="lost" role="alert" hidden><span id="lostmsg"></span> <span id="lostsec" aria-hidden="true"></span></div>
+
+<main>
+  <section id="left" aria-label="Map">
+    <dl id="nums">
+      <div><dt>Height <span id="altsrc"></span></dt><dd><span id="alt">–</span> <small>m</small></dd></div>
+      <div><dt>Battery</dt><dd><span id="volt">–</span> <small>V</small></dd></div>
+      <div><dt>Speed</dt><dd><span id="gs">–</span> <small>m/s</small></dd></div>
+      <div><dt>Distance to start</dt><dd><span id="dist">–</span> <small>m</small><span id="turn"></span></dd></div>
+    </dl>
+    <div id="tip" class="bar" hidden></div>
+    <div id="old" class="bar" hidden><span id="oldmsg"></span><button class="primary" id="back"></button></div>
+    <div id="mapbox">
+      <div id="map" aria-label="Satellite map with the flight path"></div>
+      <button id="follow" aria-pressed="true">Follow drone</button>
+      <div id="hint" hidden>No satellite pictures saved for this place. Once, with internet, run:<br><code>python3 ground_station/tools/prefetch_tiles.py --preset dsu</code><br>(<code>dsu</code> = competition field, <code>thapar</code> = practice field)</div>
+    </div>
+  </section>
+
+  <aside aria-label="Flight and marked points">
+    <div>
+      <div class="row"><select id="flights" aria-label="Flight shown on the map"></select><button id="startstop" hidden></button></div>
+      <small id="notehost" hidden>Only the host laptop starts and stops flights.</small>
+    </div>
+    <div>
+      <button class="primary" id="mark" aria-describedby="why" disabled>Mark point<kbd aria-hidden="true">M</kbd></button>
+      <p id="why" class="dim"></p>
+      <form id="namebox" hidden>
+        <label for="name" id="namelbl"></label>
+        <div class="row"><input type="text" id="name" maxlength="80" autocomplete="off"><button>Save</button></div>
+        <small id="namehelp"></small>
+      </form>
+    </div>
+    <section class="card" id="senscard" aria-label="Sensor readings now"><h2>Sensors <small>gas values are raw counts, not ppm</small></h2><div class="sens" id="sens"></div></section>
+    <section id="marksec"><h2 id="marktitle">Marked points</h2><ul id="marks"></ul></section>
+  </aside>
+</main>
+<div id="toast" role="status" hidden></div>
+
+<dialog id="ask"><form method="dialog"><div id="asktext"></div><div class="row"><button value="">Cancel</button><button value="yes" class="danger" id="askyes"></button></div></form></dialog>
+
+<dialog id="dlg" aria-labelledby="dlgh">
+  <form id="linkform">
+    <h2 id="dlgh">Connect to the drone</h2>
+    <label class="opt"><input type="radio" name="src" value="udpin:127.0.0.1:14445"><b>From the Telemetry app (recommended)</b>
+      <small>In Telemetry: Application Settings &gt; MAVLink &gt; enable forwarding, host <code>localhost:14445</code></small></label>
+    <label class="opt"><input type="radio" name="src" value="auto"><b>USB radio, found automatically</b><small>Close the Telemetry app first: only one app can use the radio.</small></label>
+    <label class="opt"><input type="radio" name="src" value="port"><b>A specific port</b><select id="port" aria-label="Port"></select></label>
+    <div class="row"><label for="baud">USB speed</label><select id="baud" style="flex:none"><option value="57600">57600 (radio)</option><option value="115200">115200 (Pixhawk USB)</option></select></div>
+    <p id="linkstate" role="status"></p>
+    <div class="row"><button type="button" id="disconnect">Disconnect</button><button class="primary">Connect</button></div>
+  </form>
+  <div id="share"><h2>Open on other laptops</h2><small>Same network, any browser:</small><div id="urls"></div></div>
+  <form method="dialog" class="row"><button>Close</button></form>
+</dialog>
+
+<script src="/leaflet/leaflet.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const num = (x, d) => x == null ? "–" : x.toFixed(d);
+const clock = s => { s = Math.max(0, Math.floor(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+const put = (el, html) => { if (el._html !== html) { el._html = html; el.innerHTML = html; } };   // touch the page only when something changed
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const UDP = "udpin:127.0.0.1:14445";
+
+let S = null, offline = false, skew = 0;              // S = last /api/state; skew = host clock minus this laptop's clock
+let pick = null;                                      // file of the earlier flight on screen, null = live
+let V = { file: "", points: [], marks: [] };          // the flight on screen
+let live = { file: "" };                              // start time and start point of the current flight, also while an earlier one is on screen
+let flights = [], sel = null, naming = null, follow = true;
+
+async function api(path, body) {
+  let r;
+  try { r = await fetch(path, { signal: AbortSignal.timeout(4000), ...(body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }) }); }
+  catch { throw new Error("Ground Station not reachable: nothing was changed. Try again."); }
+  const d = Date.parse(r.headers.get("Date")) + 500 - Date.now();
+  if (Math.abs(d - skew) > 1500) skew = d;
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.error || "That did not work"), { status: r.status });
+  return j;
+}
+const act = async f => { try { return await f(); } catch (e) { toast(e.message); } };
+function toast(t) { $("toast").textContent = t; $("toast").hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => $("toast").hidden = true, 5000); }
+function ask(text, yes) {
+  $("asktext").textContent = text; $("askyes").textContent = yes; $("ask").returnValue = ""; $("ask").showModal();
+  return new Promise(done => $("ask").addEventListener("close", () => done($("ask").returnValue === "yes"), { once: true }));
+}
+
+// ---------------- map
+const map = L.map("map", { maxZoom: 21, zoomSnap: 0.5 }).setView([30.3564, 76.3625], 17);
+map.attributionControl.setPrefix(false);
+new (L.GridLayer.extend({ createTile() { const d = document.createElement("div"); d.className = "grid"; return d; } }))({ maxZoom: 21, zIndex: 0 }).addTo(map);
+const tiles = L.tileLayer("/tiles/{z}/{x}/{y}", { maxNativeZoom: 19, maxZoom: 21, attribution: "Imagery © Esri" }).addTo(map);
+tiles.on("load tileload", () => $("hint").hidden = !!tiles.getContainer().querySelector(".leaflet-tile-loaded"));
+L.control.scale({ imperial: false }).addTo(map);
+new ResizeObserver(() => map.invalidateSize({ animate: false })).observe($("map"));
+
+const lineOpt = { interactive: false, lineJoin: "round" };
+const casing = L.polyline([], { ...lineOpt, color: "#fff", weight: 8 }).addTo(map), path = L.polyline([], { ...lineOpt, color: "#9D2EF7", weight: 5 }).addTo(map);
+const gaps = L.polyline([], { ...lineOpt, color: "#fff", weight: 3, dashArray: "3 9" }).addTo(map);
+const hit = L.polyline([], { weight: 34, opacity: 0, bubblingMouseEvents: false }).addTo(map);     // easy to hit with a finger or a shaky mouse
+const dot = L.circleMarker([0, 0], { radius: 8, color: "#0A0A0F", weight: 3, fillColor: "#ffd166", fillOpacity: 1, interactive: false }).bindTooltip("", { permanent: true, direction: "top", offset: [0, -10] });
+const icon = html => L.divIcon({ className: "", iconSize: [0, 0], html });
+const startPin = L.marker([0, 0], { interactive: false, keyboard: false, icon: icon('<div class="start"><span>START</span></div>') });
+const drone = L.marker([0, 0], { interactive: false, keyboard: false, zIndexOffset: 1000, icon: L.divIcon({ className: "", iconSize: [40, 40], html: '<svg class="drone" viewBox="-20 -20 40 40"><path/></svg>' }) });
+const pins = L.layerGroup().addTo(map);
+let segs = [], holes = [];
+
+let zooming = false;
+map.on("zoomstart", () => zooming = true).on("zoomend", () => zooming = false).on("dragstart", () => setFollow(false));
+function setFollow(on) { follow = on; $("follow").setAttribute("aria-pressed", on); $("follow").textContent = on ? "Following drone" : "Follow drone"; }
+$("follow").onclick = () => { setFollow(!follow); if (follow && S?.drone) map.setView([S.drone.lat, S.drone.lon], Math.max(map.getZoom(), 17), { animate: false }); };
+
+function nearest(ll) {
+  const k = Math.cos(ll.lat * Math.PI / 180); let best = 0, bd = Infinity;
+  V.points.forEach((p, i) => { const d = (p[1] - ll.lat) ** 2 + ((p[2] - ll.lng) * k) ** 2; if (d < bd) { bd = d; best = i; } });
+  return best;
+}
+hit.on("mousemove", e => {
+  const p = V.points[nearest(e.latlng)];
+  dot.setLatLng([p[1], p[2]]).setTooltipContent(`${clock(p[0] - V.started)} · ${num(p[3], 1)} m high<br>Click to mark`).addTo(map);
+}).on("mouseout", () => dot.remove()).on("click", e => { dot.remove(); mark({ file: V.file, at: nearest(e.latlng) }); });
+
+function show(file) {                                  // empty the screen for another flight
+  V = { file, points: [], marks: [], fresh: true }; segs = []; holes = []; sel = null;
+  [casing, path, gaps, hit].forEach(l => l.setLatLngs([])); startPin.remove(); dot.remove(); drawMarks();
+}
+function addPoints(list) {
+  if (!list.length) return;
+  for (const p of list) {
+    const last = V.points.at(-1), ll = [p[1], p[2]];
+    if (!last) startPin.setLatLng(ll).addTo(map);
+    if (last && p[0] - last[0] <= 2.5) segs.at(-1).push(ll);
+    else { segs.push([ll]); if (last) holes.push([[last[1], last[2]], ll]); }   // no position for a while: dashed, it was not flown there
+    V.points.push(p);
+  }
+  [casing, path, hit].forEach(l => l.setLatLngs(segs)); gaps.setLatLngs(holes);
+}
+
+// ---------------- marks
+const SENS = [["GAS_CO", "Carbon monoxide", "raw", 0, "CO"], ["GAS_NH3", "Ammonia", "raw", 0, "NH₃"], ["GAS_NO2", "Nitrogen dioxide", "raw", 0, "NO₂"],
+              ["BARO_T", "Temperature", "°C", 1], ["BARO_H", "Humidity", "%", 0], ["BARO_P", "Air pressure", "hPa", 1]];
+const MV = { GAS_CO: "CO_MV", GAS_NH3: "NH3_MV", GAS_NO2: "NO2_MV" };
+const sensGrid = s => SENS.map(([k, name, unit, d]) => `<div><span>${name}</span>${s[k] == null ? '<b class="none">no data</b>'
+  : `<b>${num(s[k], d)} <small>${unit}</small></b>${s[MV[k]] == null ? "" : `<span>${num(s[MV[k]], 0)} mV</span>`}`}</div>`).join("");
+const sensLine = s => [SENS.slice(0, 3).filter(([k]) => s[k] != null).map(([k, , , , f]) => `${f} ${num(s[k], 0)}`).join(" · "), s.BARO_T == null ? "" : `${num(s.BARO_T, 0)} °C`].filter(Boolean).join(" · ") || "no sensor data";
+
+function drawMarks() {
+  const focus = document.activeElement?.id;            // the list is rebuilt: keep the keyboard where it was
+  $("marktitle").textContent = "Marked points" + (V.marks.length ? ` (${V.marks.length})` : "");
+  $("marks").innerHTML = V.marks.slice().sort((a, b) => b.id - a.id).map(m => `
+    <li class="card${m.id === sel ? " sel" : ""}"><button class="mk" id="mk${m.id}" data-id="${m.id}" aria-expanded="${m.id === sel}">
+      <span class="no">${m.id}</span><span class="nm">${esc(m.name)}</span><span class="hi">${num(m.alt, 1)} m</span>
+      <small>At ${clock(m.t - V.started)}${m.id === sel ? " in the flight" : " · " + esc(sensLine(m.sensors || {}))}</small></button>
+    ${m.id === sel ? `<div class="det"><small>${num(m.lat, 6)}, ${num(m.lon, 6)}${m.volt == null ? "" : ` · battery ${num(m.volt, 1)} V`}</small><div class="sens">${sensGrid(m.sensors || {})}</div>
+      <div class="row"><button id="ren${m.id}" data-ren="${m.id}">Rename</button><button id="del${m.id}" data-del="${m.id}">Delete</button></div></div>` : ""}</li>`).join("")
+    || '<li class="dim" style="padding:4px">None yet. Press “Mark point” in flight, or click anywhere on the path.</li>';
+  pins.clearLayers();
+  V.marks.forEach(m => L.marker([m.lat, m.lon], { keyboard: false, icon: icon(`<div class="pin${m.id === sel ? " sel" : ""}"><b>${m.id}</b><span>${esc(m.name)}</span></div>`), zIndexOffset: m.id === sel ? 500 : 0 })
+    .on("click", () => select(m.id)).addTo(pins));
+  if (focus && focus !== document.activeElement?.id) $(focus)?.focus();
+}
+function select(id, centre) {
+  sel = sel === id && centre ? null : id;
+  drawMarks();
+  $("mk" + id).scrollIntoView({ block: "nearest" });
+  if (sel && centre) { const m = V.marks.find(x => x.id === id); setFollow(false); map.setView([m.lat, m.lon], Math.max(map.getZoom(), 18), { animate: !still }); }
+}
+$("marks").onclick = async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const { id, ren, del } = b.dataset, file = V.file;
+  if (id) return select(+id, true);
+  const m = V.marks.find(x => x.id === +(ren || del));
+  if (ren) return openName(m, file, true);
+  if (await ask(`Delete point ${m.id}, “${m.name}”?`, "Delete")) act(async () => { await api("/api/mark/delete", { file, id: m.id }); if (naming?.id === m.id) closeName(); });
+};
+
+let marking = false;
+function mark(body) {                                  // save first, name later: the drone moves on while someone types
+  if (marking) return;
+  marking = true; const file = body.file || S.current;
+  return act(async () => openName(await api("/api/mark", body), file)).finally(() => marking = false);
+}
+function saveName() {
+  const name = $("name").value.trim(), n = naming; closeName();
+  if (n && name && name !== n.name) return act(() => api("/api/mark/edit", { file: n.file, id: n.id, name }));
+}
+function closeName() { naming = null; $("namebox").hidden = true; }
+function openName(m, file, rename) {
+  if (naming) saveName();                              // a name half typed for the previous point is not thrown away
+  naming = { id: m.id, name: m.name, file };
+  $("namelbl").textContent = rename ? `New name for point ${m.id}` : `Point ${m.id} saved. Name it?`;
+  $("namehelp").textContent = rename ? "Enter = save · Esc = keep the old name" : `Enter = save · Esc = keep “${m.name}”`;
+  $("name").value = rename ? m.name : ""; $("name").placeholder = m.name;
+  $("namebox").hidden = false; $("name").focus(); $("name").select();
+}
+$("namebox").onsubmit = e => { e.preventDefault(); saveName(); };
+$("namebox").onkeydown = e => { if (e.key === "Escape") closeName(); };
+$("mark").onclick = () => { goLive(); mark({}); };      // "now" is always the running flight
+addEventListener("keydown", e => {
+  if (e.key.toLowerCase() !== "m" || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.matches("input, select") || document.querySelector("dialog[open]")) return;
+  $("mark").click();
+});
+
+// ---------------- flights
+function goLive() { if (pick) { pick = null; setFollow(true); $("flights").value = S.current; } }
+$("back").onclick = goLive;
+$("flights").onchange = e => { if (naming) saveName(); if (e.target.value === S.current) goLive(); else pick = e.target.value; };
+$("startstop").onclick = async () => {
+  if (S.recording && !await ask("Stop recording this flight? The path and the marked points are saved.", "Stop flight")) return;
+  const on = !S.recording;
+  act(async () => { await api("/api/record", { on }); if (on) goLive(); });
+};
+const when = t => { const d = new Date(t * 1000), hm = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  return d.toDateString() === new Date().toDateString() ? hm : d.toLocaleDateString([], { day: "numeric", month: "short" }) + ", " + hm; };
+let flightsKey = "";
+async function loadFlights() {
+  const key = [S.current, S.recording, V.file, V.marks.length].join();
+  if (key === flightsKey) return;
+  flights = await api("/api/flights"); flightsKey = key;
+  put($("flights"), flights.map(f => `<option value="${esc(f.file)}">${f.file === S.current && S.recording ? `Recording since ${when(f.started)}`
+    : `${when(f.started)} · ${f.ended ? clock(f.ended - f.started) : "not closed"} · ${f.marks} point${f.marks === 1 ? "" : "s"}`}</option>`).join("") || "<option value=''>No flights yet</option>");
+  $("flights").disabled = !flights.length;
+  $("flights").value = pick || S.current;
+}
+
+// ---------------- connection dialog (host only)
+$("setup").onclick = async () => {
+  const p = S.link.port || UDP, src = p === UDP || p === "auto" ? p : "port";
+  document.querySelector(`[name=src][value="${src}"]`).checked = true;
+  $("baud").value = S.link.baud === 115200 ? 115200 : 57600;
+  $("port").innerHTML = ""; $("dlg").showModal(); baudUse();
+  const ports = await act(() => api("/api/serial")) || [];
+  if (src === "port" && !ports.some(x => x.device === p)) ports.unshift({ device: p, name: "" });
+  $("port").innerHTML = ports.map(x => `<option value="${esc(x.device)}">${esc(x.device)} ${esc(x.name || "")}</option>`).join("") || "<option value=''>Nothing plugged in</option>";
+  if (src === "port") $("port").value = p;
+};
+const chosen = () => $("linkform").src.value;
+const baudUse = () => { $("baud").disabled = chosen() === UDP; };
+$("linkform").onchange = e => { if (e.target === $("port")) $("linkform").src.value = "port"; baudUse(); };
+$("linkform").onsubmit = e => {
+  e.preventDefault();
+  const port = chosen() === "port" ? $("port").value : chosen();
+  if (!port) return void ($("linkstate").textContent = "Plug the radio in, then open this window again.");
+  act(async () => { S.link = await api("/api/link", { port, baud: +$("baud").value }); });
+};
+$("disconnect").onclick = () => act(async () => { S.link = await api("/api/link", { disconnect: true }); });
+
+// ---------------- screen
+function whyNot() {
+  const d = S.drone;
+  if (offline) return "Ground Station not reachable";
+  if (!S.recording) return S.local ? "Press “Start flight” (arming the drone does it too)" : "No flight is being recorded";
+  if (!d) return "Waiting for a GPS position" + (S.values.sats == null ? "" : ` (${S.values.sats} satellites)`);
+  if (d.age > 3) return `No new position for ${Math.round(d.age)} s`;
+}
+function render() {
+  if (!S) { $("link").textContent = "Not reachable"; $("link").className = "pill warn"; return; }
+  const l = S.link, v = S.values, d = S.drone, lost = l.on && !l.connected && l.hb_age != null, stale = offline || !l.connected;
+  // top bar
+  const waiting = l.on && !l.connected;
+  put($("link"), offline ? "Not reachable" : l.connected ? "Connected" : lost ? `Reconnecting… ${Math.round(l.hb_age)} s` : waiting ? "Waiting for the drone" : "Off");
+  $("link").className = "pill " + (offline || waiting ? "warn" : l.connected ? "ok" : "");
+  $("rec").hidden = !S.recording; put($("rec"), "Recording " + (live.started ? clock((Date.now() + skew) / 1000 - live.started) : ""));
+  $("setup").hidden = !S.local;
+  $("lost").hidden = !offline && !lost;
+  put($("lostmsg"), offline ? "Ground Station not reachable. Trying again by itself; the numbers are the last ones received." : "Telemetry lost. Reconnecting by itself; the numbers are the last ones received.");
+  put($("lostsec"), lost && !offline ? `(${Math.round(l.hb_age)} s)` : "");
+  // numbers
+  $("nums").classList.toggle("stale", stale); $("senscard").classList.toggle("stale", stale);
+  put($("alt"), num(v.alt, 1)); put($("volt"), num(v.volt, 1)); put($("gs"), num(v.gs, 1));
+  put($("altsrc"), v.alt_src === "rangefinder" ? "(rangefinder)" : "");
+  let dist = "–", turn = "";
+  if (d && S.recording && live.start) {
+    const m = map.distance([d.lat, d.lon], live.start), E = (live.start[1] - d.lon) * Math.cos(d.lat * Math.PI / 180), N = live.start[0] - d.lat;
+    dist = m.toFixed(0);
+    if (m > 3 && d.yaw != null) {
+      const a = Math.round(((Math.atan2(E, N) * 180 / Math.PI - d.yaw + 900) % 360) - 180);
+      turn = `<svg viewBox="-10 -10 20 20" aria-hidden="true"><path transform="rotate(${a})" d="M0-9 7 7 0 3-7 7z"/></svg> ${Math.abs(a) < 10 ? "ahead" : `${a < 0 ? "left" : "right"} ${Math.abs(a)}°`}`;
+    }
+  }
+  put($("dist"), dist); put($("turn"), turn); put($("sens"), sensGrid(S.sensors));
+  // map
+  $("tip").hidden = !(waiting && !lost && !offline && S.local && l.error); put($("tip"), esc(l.error));   // never heard the drone: the server says what to do
+  $("old").hidden = !pick; $("follow").hidden = !!pick;
+  if (pick) { put($("oldmsg"), `Earlier flight, ${V.started ? when(V.started) : ""}`); $("back").textContent = S.recording ? "Back to live" : "Back to latest"; }
+  if (d && !pick) {
+    const ll = [d.lat, d.lon], first = !map.hasLayer(drone);
+    drone.setLatLng(ll).addTo(map);
+    const el = drone.getElement(), shape = el.querySelector("path");
+    el.classList.toggle("lost", stale);
+    shape.setAttribute("d", d.yaw == null ? "M-9 0a9 9 0 1 0 18 0a9 9 0 1 0-18 0" : "M0-16 12 13 0 6-12 13z"); shape.setAttribute("transform", `rotate(${d.yaw || 0})`);
+    if (follow && first) map.setView(ll, 18, { animate: false });
+    else if (follow && !zooming && map.latLngToContainerPoint(ll).distanceTo(map.getSize().divideBy(2)) > 2) map.panTo(ll, { animate: false });
+  } else drone.remove();
+  if (V.fresh && V.points.length) { V.fresh = false; if (pick || !d) map.fitBounds(hit.getBounds().pad(0.15), { maxZoom: 19, animate: false }); }
+  // panel
+  $("startstop").hidden = !S.local; $("notehost").hidden = S.local;
+  $("startstop").textContent = S.recording ? "Stop flight" : "Start flight"; $("startstop").className = S.recording ? "" : "primary";
+  const why = whyNot();
+  $("mark").disabled = !!why;
+  put($("why"), why ? why + (V.points.length && !offline ? " · path clicks still work" : "") : pick ? "Saves where the drone is now and goes back to live." : "Saves where the drone is now. Or click the path.");
+  if ($("dlg").open) {
+    put($("linkstate"), l.connected ? `Connected to ${esc(l.vehicle || "the drone")}` : esc(l.error || (l.on ? "Waiting for the drone…" : "Not connected")));
+    $("disconnect").disabled = !l.on;
+    put($("urls"), S.urls.map(u => `<code>${esc(u)}</code>`).join("") || "This laptop is not on a network.");
+  }
+}
+
+// ---------------- data, 5 times a second; only the new path points travel
+async function poll() {
+  let wait = 200;
+  try {
+    S = await api("/api/state"); offline = false;
+    const file = pick || S.current;
+    if (file !== V.file) show(file);
+    if (file) {
+      const j = await api(`/api/flight?file=${encodeURIComponent(file)}&since=${V.points.length}`);
+      if (V.points.length && (j.started !== V.started || j.n < V.points.length)) show(file);      // not the flight we were drawing
+      else {
+        V.started = j.started; addPoints(j.points);
+        const key = JSON.stringify(j.marks);
+        if (key !== V.key) { V.key = key; V.marks = j.marks; if (!j.marks.some(m => m.id === sel)) sel = null; drawMarks(); }
+      }
+    }
+    if (S.current !== live.file || !live.start) {      // where "distance to start" is measured from
+      const j = file === S.current ? { started: V.started, points: V.points } : await api(`/api/flight?file=${encodeURIComponent(S.current)}&since=0`);
+      live = { file: S.current, started: j.started, start: j.points[0] && [j.points[0][1], j.points[0][2]] };
+    }
+    await loadFlights();
+  } catch (e) {
+    if (e.status && pick) pick = null; else { offline = true; wait = 1000; }
+  }
+  setTimeout(poll, wait);
+  render();
+}
+$("cams").href = `http://${location.hostname}:8090/`;
+setFollow(true); drawMarks(); poll();
+</script>
+</body>
+</html>

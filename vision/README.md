@@ -1,6 +1,6 @@
 # Vision (YOLO) — AI on the drone camera
 
-Optional helper for **Telemetry**. It reads the drone camera, runs **YOLO object detection**
+Optional helper for **Telemetry** (cameras only: no drone data or maps). It reads the drone camera, runs **YOLO object detection**
 (or a light **OpenCV** filter) and streams the annotated picture to **camera panel 2**.
 
 | Mode | What it shows | Cost |
@@ -16,7 +16,7 @@ telemetry, the map or the controls. If it stops, panel 2 just shows "Connecting�
 ## Use
 
 ```bash
-./setup.sh            # once, online (~1.6 GB: CPU PyTorch + Ultralytics + OpenCV + the YOLO model + pymavlink + field maps)
+./setup.sh            # once, online (~1.6 GB: CPU PyTorch + Ultralytics + OpenCV + the YOLO model)
 ./run_vision.sh       # or click "Vision (YOLO)" on the dock
 ```
 
@@ -37,29 +37,10 @@ telemetry, the map or the controls. If it stops, panel 2 just shows "Connecting�
 | Size: Full / 1080 / 720 / 480 / 360 | smaller = less to send and decode, for slow Wi-Fi or a weak laptop | everyone on this camera |
 | Full screen (`F`, or double-click) | | you |
 
-**Drone telemetry on the feed (MAVLink).** At the top of the camera picker:
-1. Plug in the telemetry radio (or the Pixhawk USB cable), pick its port and baud (radio 57600, Pixhawk USB 115200),
-   press **Connect**. Vision waits up to 5 s for the autopilot's heartbeat and shows *✓ Connected · Quadrotor, system 1*
-   if one arrives; otherwise it says why (no heartbeat, wrong baud, port held by another program) **and keeps
-   trying**, so a drone powered on after Connect is picked up without pressing anything.
-2. Tick what to keep on screen: **height above ground** (down rangefinder below 7 m, else height above home),
-   **battery voltage**, current, ground speed, climb rate, heading, GPS, flight mode.
+**Map.** Vision is cameras only. The live map, the flight path and marked points are the separate **Ground Station**
+app (port 8080): the **Map** tab at the top of the camera picker (and the Map link in the control panel) opens it.
 
-The values sit along the bottom of every camera page, update 5× a second and stay on for the whole flight
-(`Tab` / Info don't hide them). If heartbeats stop for 3 s, a red **TELEMETRY LOST · reconnecting** shows, the last values stay (dimmed) and the
-port is reopened every 3 s until the drone answers again, for the whole flight; Disconnect is the only way to stop it. Vision only listens (it sends no heartbeats), so it never masks
-a lost ground station from the autopilot's failsafe. A serial port can only be opened by one program: if Telemetry
-or QGC has the radio, forward MAVLink to Vision over UDP and type that as the port (e.g. `udpin:0.0.0.0:14551`).
-
-**3D flight view (`/flight`).** For when the FPV video drops and the pilot is blind: the drone as a blue dot on the
-satellite map (offline tiles in `tiles/`, downloaded by `tools/prefetch_tiles.py`, missing ones fetched and kept when online), in **2D**
-(straight down, north up), **3D** (tilted, the dot at its real height with a line to the ground) or **Free view**
-(rotate / move / zoom), with its path, the way home ("turn LEFT 40°, 32 m"), height, heading and speed. **Start flight** records; **Mark** (`M`) or a click on the path adds a point with
-a note, shared with every laptop. It needs no camera, keeps the last known position while telemetry reconnects, and
-saves everything to `flights/flight_<date>.json` after each change. Start/stop on the host laptop; anyone can mark.
-
-**Self-tests:** `.venv/bin/python -I test_telemetry.py` (link, reconnect, flight recorder) and
-`.venv/bin/python -I test_camera.py` (frozen camera watchdog, Reconnect).
+**Self-test:** `.venv/bin/python -I test_camera.py` (frozen camera watchdog, Reconnect).
 
 **Frame rate.** Video and AI run separately: the stream follows the camera (up to 30 fps) and draws the newest
 boxes the detector has finished. A slow detector makes the boxes trail by a frame or two, but it never slows

@@ -1,0 +1,4 @@
+# MAVLink, the USB radio, and the network addresses shown to the other laptops
+pymavlink
+pyserial
+psutil

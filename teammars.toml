@@ -15,10 +15,8 @@ dir = "vision"
 venv = ".venv"
 requirements = "requirements.txt"
 extra_index = "https://download.pytorch.org/whl/cpu"
-after_install = [                           # YOLO weights + offline maps, same as setup.sh
+after_install = [                           # YOLO weights, same as setup.sh
   ["python", "-I", "-c", "from ultralytics import YOLO; YOLO('yolo11n.pt')"],
-  ["python", "-I", "tools/prefetch_tiles.py", "--preset", "thapar"],
-  ["python", "-I", "tools/prefetch_tiles.py", "--preset", "dsu"],
 ]
 setup.linux = ["bash", "setup.sh"]          # the existing installer, unchanged
 
@@ -30,6 +28,25 @@ tcp = [8090]
 needs = ["camera"]
 open = "http://localhost:8090/"
 health = "http://localhost:8090/"
+
+[projects.ground_station]
+dir = "ground_station"
+venv = ".venv"
+requirements = "requirements.txt"
+after_install = [                           # offline maps of the two fields (prefetch_tiles.py exits 0 when offline)
+  ["python", "-I", "tools/prefetch_tiles.py", "--preset", "thapar"],
+  ["python", "-I", "tools/prefetch_tiles.py", "--preset", "dsu"],
+]
+setup.linux = ["bash", "setup.sh"]
+
+[apps.ground_station]
+title = "Ground Station (map)"
+project = "ground_station"
+run = ["python", "ground_station.py", "--no-browser"]
+tcp = [8080]
+needs = ["serial"]
+open = "http://localhost:8080/"
+health = "http://localhost:8080/"
 
 [apps.telemetry]
 title = "Telemetry (QGroundControl)"

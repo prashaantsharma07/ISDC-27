@@ -9,7 +9,7 @@
 # TEAMMARS_DIR (default %USERPROFILE%\ISDC-27).
 #
 # What it does: git + uv (Python manager) if missing -> clone/update the repo -> a small Python 3.12
-# for the teammars command -> `teammars install all` (Vision's Python environment) ->
+# for the teammars command -> `teammars install all` (the Ground Station and Vision Python environments) ->
 # Telemetry from the newest telemetry-v* release, if there is one -> firewall ports -> Start menu icon
 # "TeamMARS" -> `teammars check`.
 $ErrorActionPreference = "Stop"
@@ -51,10 +51,10 @@ if (-not (Test-Path $Py)) { uv venv --python 3.12 $Tools }
 uv pip install --python $Py -q psutil pyserial
 $TM = Join-Path $Dir "teammars.cmd"
 
-Step "4. apps (Vision; large download the first time)"
+Step "4. apps (Ground Station + Vision; large download the first time)"
 & $TM install all --no-firewall
 if ($LASTEXITCODE -ne 0) { throw "teammars install failed (see above)" }
-# the Ground Station app was removed: take away its start-at-login entries (its data is left alone)
+# the four start-at-login entries of the old Ground Station are gone for good
 Remove-Item (Join-Path ([Environment]::GetFolderPath("Startup")) "isdc_*.bat") -ErrorAction SilentlyContinue
 
 Step "5. Telemetry (QGroundControl build for Windows)"

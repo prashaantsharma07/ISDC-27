@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Download map tiles for the flying field ONCE while online, so Vision's 3D
-flight view has its satellite map with no internet at the venue.
+"""Download map tiles for the flying field ONCE while online, so the Ground
+Station has its satellite map with no internet at the venue.
 
   python tools/prefetch_tiles.py --preset thapar            # practice field, Thapar Institute, Patiala
   python tools/prefetch_tiles.py --preset dsu               # ISDC venue, DSU Devarakaggalahalli campus
@@ -8,7 +8,7 @@ flight view has its satellite map with no internet at the venue.
   python tools/prefetch_tiles.py --lat 30.3564 --lon 76.3625 --radius 600 --source osm
 
 Default zooms 14-19 (about 1k tiles for 600 m, ~10-20 MB). Copy the
-resulting vision/tiles/ folder to other laptops (same place). Satellite imagery: Esri World Imagery (respect their
+resulting ground_station/tiles/ folder to other laptops (same place). Satellite imagery: Esri World Imagery (respect their
 terms: personal/educational use, attribution). Street map: OpenStreetMap
 (keep downloads small; their tile policy forbids bulk scraping).
 """
@@ -39,7 +39,7 @@ def geocode(place):
     import json
     from urllib.parse import quote
     url = "https://nominatim.openstreetmap.org/search?format=json&limit=1&q=" + quote(place)
-    req = urllib.request.Request(url, headers={"User-Agent": "isdc-ground-station-tilecache/1.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "teammars-ground-station-tilecache/1.0"})
     with urllib.request.urlopen(req, timeout=20) as r:
         res = json.load(r)
     if not res:
@@ -89,23 +89,28 @@ def main():
         x1, y1 = deg2tile(a.lat - dlat, a.lon + dlon, z)
         jobs += [(z, x, y) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)]
     print("%d tiles (z%d-%d) -> %s" % (len(jobs), a.zmin, a.zmax, a.out))
-    done = skip = fail = 0
+    done = skip = fail = row = 0  # row = failures in a row
     for z, x, y in jobs:
         f = os.path.join(a.out, str(z), str(x), "%d.%s" % (y, ext))
         if os.path.exists(f):
             skip += 1
             continue
         os.makedirs(os.path.dirname(f), exist_ok=True)
-        req = urllib.request.Request(url.format(z=z, x=x, y=y), headers={"User-Agent": "isdc-ground-station-tilecache/1.0"})
+        req = urllib.request.Request(url.format(z=z, x=x, y=y), headers={"User-Agent": "teammars-ground-station-tilecache/1.0"})
         try:
             with urllib.request.urlopen(req, timeout=20) as r:
                 data = r.read()
             with open(f, "wb") as fh:
                 fh.write(data)
             done += 1
+            row = 0
         except Exception as e:
             fail += 1
+            row += 1
             print("fail", z, x, y, e)
+            if row == 20:  # exit code stays 0: an offline install goes on without maps
+                print("no internet: run again online")
+                break
         if (done + fail) % 100 == 0:
             print("  %d/%d" % (done + skip + fail, len(jobs)))
         time.sleep(0.05)

@@ -24,7 +24,6 @@ import argparse
 import base64
 import glob
 import json
-import math
 import os
 import re
 import socket
@@ -181,389 +180,6 @@ def lan_urls(port: int) -> list[str]:
         except OSError:
             pass
     return [f"http://{ip}:{port}" for ip in dict.fromkeys(ips)]
-
-
-# ------------------------------------------------------------------ drone telemetry (MAVLink over USB)
-TELEM_FIELDS = {"alt": "Height above ground", "volt": "Battery voltage", "curr": "Current",
-                "gs": "Ground speed", "climb": "Climb rate", "hdg": "Heading", "gps": "GPS", "mode": "Flight mode"}
-BAUDS = (57600, 115200, 921600, 9600, 19200, 38400, 230400, 460800)
-
-
-def serial_ports() -> list[dict]:
-    """USB serial ports: telemetry radio (FTDI / CP210x / CH340) or the Pixhawk's own USB cable."""
-    try:
-        from serial.tools import list_ports
-    except ImportError:
-        return []
-    return [{"device": p.device, "name": p.description or p.device} for p in list_ports.comports() if p.vid is not None]
-
-
-class Mav:
-    """Read-only MAVLink link: we never send heartbeats, so we can't hide a dead GCS from the autopilot's failsafe.
-
-    It never gives up: once Connect is pressed it keeps the port, and whenever no heartbeat has arrived for
-    LOST_S seconds (radio out of range, USB radio reset, cable out) it closes and reopens the port, every
-    LOST_S seconds, until the drone answers again or the user presses Disconnect. The last values stay on
-    screen (marked lost) for the whole outage.
-    """
-
-    RNG_MAX = 7.0  # use the down rangefinder below this height, else height above home
-    LOST_S = 3.0  # no heartbeat for this long = lost: reconnect
-
-    def __init__(self):
-        self.conn, self.port, self.baud, self.gen = None, "", 57600, 0
-        self.active = False
-        self.fields = ["alt", "volt"]
-        self.sysid, self.vehicle, self.error = 0, "", ""
-        self.last_hb = self.last_rx = 0.0
-        self.reconnects = 0
-        self.v: dict = {}
-
-    @staticmethod
-    def _open(port, baud):
-        os.environ.setdefault("MAVLINK20", "1")
-        from pymavlink import mavutil
-
-        return mavutil.mavlink_connection(port, baud=baud, source_system=255, source_component=191)
-
-    def connect(self, port: str, baud: int) -> bool:
-        """Start the link and wait up to 5 s for the autopilot's heartbeat (the verification shown to the user).
-        Without one the link still stays on and keeps retrying, so a drone powered on later is picked up."""
-        self.close()
-        self.port, self.baud, self.error, self.v = port, baud, "", {}
-        self.sysid, self.vehicle, self.last_hb, self.last_rx, self.reconnects = 0, "", 0.0, 0.0, 0
-        self.active = True
-        threading.Thread(target=self._run, args=(self.gen,), daemon=True).start()
-        deadline = time.time() + 5
-        while time.time() < deadline and not self.last_hb:
-            time.sleep(0.05)
-        if not self.last_hb:
-            self.error = self.error or (f"no heartbeat on {port} at {baud} baud yet, still trying: drone powered? right "
-                                        f"baud (radio 57600, Pixhawk USB 115200)? Another program (QGC, Telemetry) holding the port?")
-            return False
-        return True
-
-    def close(self):
-        self.gen += 1  # tells the reader thread of the old link to stop
-        self.active = False
-        conn, self.conn = self.conn, None
-        if conn:
-            try:
-                conn.close()
-            except Exception:
-                pass
-
-    def _request(self, conn):
-        """Ask the autopilot to stream: everything at 4 Hz, position, attitude, height and battery faster."""
-        from pymavlink import mavutil
-
-        try:
-            conn.mav.request_data_stream_send(self.sysid or 1, 1, mavutil.mavlink.MAV_DATA_STREAM_ALL, 4, 1)
-            # GLOBAL_POSITION_INT, ATTITUDE, rangefinders, SYS_STATUS, HOME_POSITION
-            for msg_id, hz in ((33, 10), (30, 10), (132, 10), (173, 10), (1, 2), (242, 0.5)):
-                conn.mav.command_long_send(self.sysid or 1, 1, mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL, 0,
-                                           msg_id, int(1e6 / hz), 0, 0, 0, 0, 0)
-        except Exception:
-            pass
-
-    def _drop(self, conn):
-        if conn is not None:
-            try:
-                conn.close()
-            except Exception:
-                pass
-
-    def _run(self, gen):
-        conn, opened, last_req = None, 0.0, 0.0
-        while self.gen == gen:
-            now = time.time()
-            lost = now - self.last_hb > self.LOST_S
-            if conn is None or (lost and now - opened > self.LOST_S):
-                if conn is not None and self.last_hb:
-                    self.reconnects += 1
-                    self.error = f"telemetry lost for {now - self.last_hb:.0f} s: reconnecting (attempt {self.reconnects})"
-                self._drop(conn)
-                conn = self.conn = None
-                opened = now
-                try:
-                    conn = self._open(self.port, self.baud)
-                except Exception as e:  # unplugged: try again in a second, for the whole flight
-                    self.error = f"cannot open {self.port}: {e}; retrying" + (
-                        f" (attempt {self.reconnects})" if self.last_hb else "")
-                    time.sleep(1)
-                    continue
-                if self.gen != gen:  # disconnected meanwhile
-                    self._drop(conn)
-                    return
-                self.conn = conn
-                self._request(conn)
-                last_req = now
-            try:
-                if self.port.startswith("/dev/") and not os.path.exists(self.port):
-                    raise OSError(f"{self.port} unplugged")
-                m = conn.recv_match(blocking=True, timeout=0.5)
-            except Exception as e:  # USB unplugged / radio reset: reopen on the next loop
-                self.error = f"link error: {e}; reconnecting"
-                self._drop(conn)
-                conn = self.conn = None
-                time.sleep(1)
-                continue
-            now = time.time()
-            if m is not None and m.get_type() != "BAD_DATA":
-                self._update(m, now)
-            if now - last_req > 10 and now - self.last_hb < self.LOST_S:  # re-ask: the autopilot forgets after a reboot
-                last_req = now
-                self._request(conn)
-        self._drop(conn)
-
-    def _update(self, m, now):
-        from pymavlink import mavutil
-
-        v, typ = self.v, m.get_type()
-        self.last_rx = now
-        if typ == "HEARTBEAT" and not self.sysid and m.type != mavutil.mavlink.MAV_TYPE_GCS \
-                and m.autopilot != mavutil.mavlink.MAV_AUTOPILOT_INVALID:
-            self.sysid = m.get_srcSystem()  # first autopilot we hear is the one we follow
-            self.vehicle = mavutil.mavlink.enums["MAV_TYPE"][m.type].name.replace("MAV_TYPE_", "").title()
-        if not self.sysid or m.get_srcSystem() != self.sysid:
-            return
-        if typ == "HEARTBEAT":
-            if m.type == mavutil.mavlink.MAV_TYPE_GCS:
-                return
-            self.last_hb, self.error = now, ""
-            v["armed"] = bool(m.base_mode & mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED)
-            try:
-                v["mode"] = mavutil.mode_string_v10(m)
-            except Exception:
-                v["mode"] = str(m.custom_mode)
-        elif typ == "GLOBAL_POSITION_INT":
-            v["rel_alt"] = m.relative_alt / 1000.0
-            v["climb"] = -m.vz / 100.0
-            if m.hdg != 65535:
-                v["hdg"] = m.hdg / 100.0
-            if m.lat or m.lon:  # 0,0 = the EKF has no position yet
-                v["lat"], v["lon"], v["pos_t"] = m.lat / 1e7, m.lon / 1e7, now
-        elif typ == "ATTITUDE":
-            v["roll"], v["pitch"] = math.degrees(m.roll), math.degrees(m.pitch)
-            v["yaw"] = math.degrees(m.yaw) % 360
-        elif typ == "HOME_POSITION":
-            if m.latitude or m.longitude:
-                v["home"] = [m.latitude / 1e7, m.longitude / 1e7]
-        elif typ == "VFR_HUD":
-            v["gs"], v["climb"], v["hdg"] = m.groundspeed, m.climb, m.heading
-        elif typ == "SYS_STATUS":
-            if m.voltage_battery not in (0, 65535):
-                v["volt"] = m.voltage_battery / 1000.0
-            if m.current_battery != -1:
-                v["curr"] = m.current_battery / 100.0
-        elif typ == "GPS_RAW_INT":
-            v["fix"], v["sats"] = m.fix_type, m.satellites_visible
-        elif typ == "DISTANCE_SENSOR" and m.orientation == 25:  # pointing down
-            d = m.current_distance / 100.0
-            v["rng"], v["rng_t"] = (d if m.min_distance / 100.0 <= d <= m.max_distance / 100.0 else None), now
-        elif typ == "RANGEFINDER":
-            v["rng"], v["rng_t"] = m.distance, now
-        # height above ground: down rangefinder while it is fresh and in range, else height above home (baro/EKF)
-        if v.get("rng") is not None and now - v.get("rng_t", 0) < 1.0 and v["rng"] < self.RNG_MAX:
-            v["alt"], v["alt_src"] = v["rng"], "rangefinder"
-        elif "rel_alt" in v:
-            v["alt"], v["alt_src"] = v["rel_alt"], "above home"
-
-    def state(self):
-        now = time.time()
-        connected = self.active and now - self.last_hb < self.LOST_S
-        return {"on": self.active, "connected": connected, "port": self.port, "baud": self.baud,
-                "sysid": self.sysid, "vehicle": self.vehicle, "error": self.error, "reconnects": self.reconnects,
-                "hb_age": round(now - self.last_hb, 1) if self.last_hb else None,
-                "fields": self.fields, "values": {k: v for k, v in self.v.items() if k not in ("rng_t", "pos_t")}}
-
-
-# ------------------------------------------------------------------ satellite map tiles for the flight view
-# Offline maps downloaded by tools/prefetch_tiles.py (Esri World Imagery, zoom 14-19). A missing tile is fetched once when online and saved there, so it also works offline next time.
-TILE_DIR = os.path.join(HERE, "tiles")
-TILE_URL = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-_tile_fail: dict = {}  # key -> time of the last failed download (offline: don't retry every frame)
-
-
-def map_tile(z: int, x: int, y: int) -> tuple[bytes, str] | None:
-    if not (0 <= z <= 20 and 0 <= x < 2 ** z and 0 <= y < 2 ** z):
-        return None
-    for ext, ctype in (("jpg", "image/jpeg"), ("png", "image/png")):
-        f = os.path.join(TILE_DIR, str(z), str(x), f"{y}.{ext}")
-        if os.path.exists(f):
-            with open(f, "rb") as fh:
-                return fh.read(), ctype
-    key = (z, x, y)
-    if time.time() - _tile_fail.get(key, 0) < 120:
-        return None
-    try:
-        import urllib.request
-
-        req = urllib.request.Request(TILE_URL.format(z=z, x=x, y=y), headers={"User-Agent": "teammars-vision-tilecache/1.0"})
-        with urllib.request.urlopen(req, timeout=4) as resp:
-            data = resp.read()
-        f = os.path.join(TILE_DIR, str(z), str(x), f"{y}.jpg")
-        os.makedirs(os.path.dirname(f), exist_ok=True)
-        with open(f + ".tmp", "wb") as fh:
-            fh.write(data)
-        os.replace(f + ".tmp", f)
-        return data, "image/jpeg"
-    except Exception:
-        _tile_fail[key] = time.time()
-        return None
-
-
-# ------------------------------------------------------------------ 3D flight path (works without any camera)
-class Flight:
-    """Records the drone's path while a flight runs, plus points the crew marks with a note.
-
-    Positions are metres east (x), north (y) and up (z) of the origin: the autopilot's home (where RTL goes)
-    if it is known at Start, else the first GPS position. z is the same height as the feed overlay
-    (rangefinder low down, else height above home). Saved to flights/ after every change, so a crash
-    or a closed laptop loses nothing; the last flight is reloaded when Vision starts.
-    """
-
-    MIN_STEP_M, MAX_GAP_S = 0.3, 1.0  # new path point after this much movement, or at least once a second
-
-    def __init__(self, mav: Mav, folder: str):
-        self.mav, self.folder = mav, folder
-        self.lock = threading.Lock()
-        self.active, self.t0, self.t_end, self.file = False, 0.0, 0.0, ""
-        self.origin, self.points, self.markers, self.next_id = None, [], [], 1
-        self._load_last()
-        threading.Thread(target=self._run, daemon=True).start()
-
-    # -- geometry
-    @staticmethod
-    def to_xy(origin, lat, lon):
-        x = (lon - origin[1]) * 111320.0 * math.cos(math.radians(origin[0]))
-        y = (lat - origin[0]) * 110540.0
-        return x, y
-
-    def drone(self):
-        """Current (or last known) drone position in this flight's frame, or None without a GPS position."""
-        v = self.mav.v
-        if "lat" not in v:
-            return None
-        origin = self.origin or v.get("home") or [v["lat"], v["lon"]]
-        x, y = self.to_xy(origin, v["lat"], v["lon"])
-        return {"x": round(x, 2), "y": round(y, 2), "z": round(v.get("alt") or 0.0, 2), "yaw": v.get("yaw", v.get("hdg")),
-                "lat": v["lat"], "lon": v["lon"], "age": round(time.time() - v.get("pos_t", 0), 1)}
-
-    # -- actions
-    def start(self):
-        with self.lock:
-            v = self.mav.v
-            self.origin = v.get("home") or ([v["lat"], v["lon"]] if "lat" in v else None)
-            self.active, self.t0, self.t_end = True, time.time(), 0.0
-            self.points, self.markers, self.next_id = [], [], 1
-            os.makedirs(self.folder, exist_ok=True)
-            self.file = os.path.join(self.folder, time.strftime("flight_%Y-%m-%d_%H-%M-%S.json"))
-            self._save()
-
-    def stop(self):
-        with self.lock:
-            self.active, self.t_end = False, time.time()
-            self._save()
-
-    def mark(self, note: str, at=None):
-        """Mark the drone's position now, or a point of the path (index into points)."""
-        with self.lock:
-            if at is not None:
-                if not (isinstance(at, int) and 0 <= at < len(self.points)):
-                    return None
-                t, x, y, z = self.points[at]
-            else:
-                d = self.drone()
-                if d is None:
-                    return None
-                t, x, y, z = time.time(), d["x"], d["y"], d["z"]
-            if self.origin is None and "lat" in self.mav.v:
-                self.origin = self.mav.v.get("home") or [self.mav.v["lat"], self.mav.v["lon"]]
-            m = {"id": self.next_id, "t": round(t, 1), "x": x, "y": y, "z": z, "note": note[:500]}
-            if self.origin:
-                m["lat"] = round(self.origin[0] + y / 110540.0, 7)
-                m["lon"] = round(self.origin[1] + x / (111320.0 * math.cos(math.radians(self.origin[0]))), 7)
-            self.next_id += 1
-            self.markers.append(m)
-            self._save()
-            return m
-
-    def edit(self, mid, note=None, delete=False):
-        with self.lock:
-            for m in self.markers:
-                if m["id"] == mid:
-                    if delete:
-                        self.markers.remove(m)
-                    else:
-                        m["note"] = str(note or "")[:500]
-                    self._save()
-                    return True
-        return False
-
-    # -- recording
-    def _run(self):
-        last_save = 0.0
-        while True:
-            time.sleep(0.2)
-            d = self.drone()
-            if not self.active or d is None or d["age"] > 2:  # no fresh position: nothing new to draw
-                continue
-            with self.lock:
-                if self.origin is None:  # GPS came after Start
-                    v = self.mav.v
-                    self.origin = v.get("home") or [v["lat"], v["lon"]]
-                    d = self.drone()
-                now = time.time()
-                p = self.points[-1] if self.points else None
-                if p is None or now - p[0] > self.MAX_GAP_S or \
-                        math.dist((p[1], p[2], p[3]), (d["x"], d["y"], d["z"])) > self.MIN_STEP_M:
-                    self.points.append([round(now, 1), d["x"], d["y"], d["z"]])
-                if now - last_save > 5:
-                    last_save = now
-                    self._save()
-
-    def _save(self):
-        if not self.file:
-            return
-        data = {"started": self.t0, "ended": self.t_end, "origin": self.origin, "points": self.points,
-                "markers": self.markers, "next_id": self.next_id}
-        tmp = self.file + ".tmp"
-        try:
-            with open(tmp, "w") as f:
-                json.dump(data, f)
-            os.replace(tmp, self.file)  # never a half-written file
-        except OSError as e:
-            print("Vision: could not save the flight:", e, flush=True)
-
-    def _load_last(self):
-        try:
-            files = sorted(glob.glob(os.path.join(self.folder, "flight_*.json")))
-            if not files:
-                return
-            with open(files[-1]) as f:
-                d = json.load(f)
-            self.file, self.t0, self.t_end = files[-1], d.get("started", 0), d.get("ended", 0) or time.time()
-            self.origin, self.points, self.markers = d.get("origin"), d.get("points", []), d.get("markers", [])
-            self.next_id = d.get("next_id", len(self.markers) + 1)
-        except (OSError, ValueError) as e:
-            print("Vision: last flight not loaded:", e, flush=True)
-
-    def state(self, since=0):
-        with self.lock:
-            home = None
-            if self.origin and self.mav.v.get("home"):
-                hx, hy = self.to_xy(self.origin, *self.mav.v["home"])
-                home = {"x": round(hx, 2), "y": round(hy, 2)}
-            elif self.origin:
-                home = {"x": 0.0, "y": 0.0}
-            v = self.mav.v
-            frame = self.origin or v.get("home") or ([v["lat"], v["lon"]] if "lat" in v else None)
-            return {"active": self.active, "t0": self.t0, "t_end": self.t_end, "origin": self.origin, "home": home,
-                    "frame": frame,  # lat/lon of x=0, y=0 for every position in this answer (the map needs it)
-                    "n": len(self.points), "points": self.points[since:] if since <= len(self.points) else self.points,
-                    "markers": self.markers, "drone": self.drone(), "file": os.path.basename(self.file),
-                    "home_is_autopilot": bool(self.mav.v.get("home"))}
 
 
 # ------------------------------------------------------------------ AI
@@ -795,8 +411,6 @@ class Vision:
         self.feeds: dict[str, Feed] = {}
         self.lock = threading.Lock()
         self.net_count = 0
-        self.mav = Mav()
-        self.flight = Flight(self.mav, os.path.join(HERE, "flights"))
 
     def start(self, source: str, mode: str | None = None) -> Feed:
         src = parse_source(source)
@@ -823,8 +437,7 @@ class Vision:
 
     def state(self):
         return {"feeds": [f.state() for f in list(self.feeds.values())], "urls": lan_urls(self.port),
-                "port": self.port, "telemetry_url": telemetry_camera1_url(), "mavlink": self.mav.state(),
-                "telem_fields": TELEM_FIELDS}
+                "port": self.port, "telemetry_url": telemetry_camera1_url()}
 
 
 def make_handler(app: Vision):
@@ -896,26 +509,6 @@ def make_handler(app: Vision):
                     return self._json([])
                 skip = {f.src for f in app.feeds.values() if isinstance(f.src, int)}
                 return self._json(probe_devices(skip))
-            if parts[0] == "tiles" and len(parts) == 4 and all(p.removesuffix(".jpg").removesuffix(".png").isdigit() for p in parts[1:]):
-                t = map_tile(*(int(p.removesuffix(".jpg").removesuffix(".png")) for p in parts[1:]))
-                if not t:
-                    return self.send_error(404, "tile not downloaded (run vision/tools/prefetch_tiles.py online)")
-                self.send_response(200)
-                self.send_header("Content-Type", t[1])
-                self.send_header("Content-Length", str(len(t[0])))
-                self.send_header("Cache-Control", "max-age=86400")
-                self.end_headers()
-                return self.wfile.write(t[0])
-            if path == "/flight":
-                return self._file("flight.html")
-            if path == "/api/flight":
-                q = self.path.split("?", 1)[1] if "?" in self.path else ""
-                since = int(q[6:]) if q.startswith("since=") and q[6:].isdigit() else 0
-                return self._json(dict(app.flight.state(since), mav=app.mav.state(), local=self._local()))
-            if path == "/api/telemetry":  # polled 5x a second by the viewers' overlay
-                return self._json(app.mav.state())
-            if path == "/api/serial":
-                return self._json(serial_ports() if self._local() else [])
             if path == "/stream.mjpg":
                 feed = next(iter(app.feeds.values()), None)
                 return self._stream(feed) if feed else self.send_error(404, "no camera running")
@@ -950,39 +543,10 @@ def make_handler(app: Vision):
                 if body.get("restart"):
                     feed.restart()
                 return self._json(feed.state())
-            if parts == ["api", "flight"]:  # marking points: any laptop; starting / stopping a flight: the host only
-                act = body.get("action")
-                if act == "mark":
-                    at = body.get("at")
-                    m = app.flight.mark(str(body.get("note", "")), at if isinstance(at, int) else None)
-                    return self._json(m) if m else self._json({"error": "no GPS position to mark yet"}, 409)
-                if act in ("note", "delete"):
-                    ok = app.flight.edit(body.get("id"), body.get("note"), delete=act == "delete")
-                    return self._json({"ok": ok}, 200 if ok else 404)
-                if act in ("start", "stop"):
-                    if not self._local():
-                        return self._json({"error": "start and stop the flight on the laptop that runs Vision"}, 403)
-                    app.flight.start() if act == "start" else app.flight.stop()
-                    return self._json({"ok": True})
-                return self._json({"error": "unknown action"}, 400)
             if not self._local():  # starting, stopping and quitting only on the host laptop
                 return self._json({"error": "only on the laptop that runs Vision"}, 403)
             if parts == ["api", "start"] and str(body.get("source", "")).strip():
                 return self._json(app.start(str(body["source"]), body.get("mode")).state())
-            if parts == ["api", "mavlink"]:
-                if "fields" in body:
-                    app.mav.fields = [f for f in TELEM_FIELDS if f in (body["fields"] or [])]
-                if body.get("disconnect"):
-                    app.mav.close()
-                elif str(body.get("port", "")).strip():
-                    try:
-                        baud = int(body.get("baud") or 57600)
-                    except (TypeError, ValueError):
-                        return self._json({"error": "bad baud"}, 400)
-                    if baud not in BAUDS:
-                        return self._json({"error": "bad baud"}, 400)
-                    app.mav.connect(str(body["port"]).strip(), baud)
-                return self._json(app.mav.state())
             if parts[:2] == ["api", "stop"] and len(parts) == 3:
                 app.stop(parts[2])
                 return self._json({"ok": True})
@@ -1020,7 +584,8 @@ def main():
     server.daemon_threads = True
     first = None
     for s in a.source:
-        first = first or app.start(s)
+        feed = app.start(s)
+        first = first or feed
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://localhost:{a.port}/" + (f"cam/{first.id}" if first else "")
     print(f"Vision: {url}   network: {', '.join(lan_urls(a.port)) or 'no network'}", flush=True)

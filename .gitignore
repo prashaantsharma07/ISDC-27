@@ -8,9 +8,14 @@ __pycache__/
 # YOLO weights (setup.sh downloads them)
 vision/*.pt
 .teammars/
-# Vision 3D flight recordings
+# Vision's recordings and maps from before the split (laptops keep them; setup moves the maps)
 vision/flights/
-# offline map tiles (setup downloads them)
 vision/tiles/
-# left behind on laptops that had the removed Ground Station (its .venv, flight data)
-/ground_station/
+# Ground Station: its own environment, offline maps, recorded flights, last radio setting
+ground_station/.venv/
+ground_station/tiles/
+ground_station/flights/
+ground_station/link.json
+# left behind on laptops that had the removed Ground Station (old flight data, models)
+ground_station/flight_data/
+ground_station/models/

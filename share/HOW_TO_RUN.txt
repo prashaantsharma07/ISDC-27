@@ -19,6 +19,7 @@ hover a panel -> USB (press again to pick the next device). Network camera: hove
 Hover again for Fill/Fit / Flip / Mirror / Swap / Size.
 AI detection (optional): Vision (YOLO): see the vision/ folder on GitHub — setup.sh once, then run_vision.sh;
 camera panel 2 shows the YOLO boxes.
+Live map of the flight (GPS path, marked points): the ground_station/ folder — setup.sh once, then run_ground_station.sh.
 
 If it says "Cannot mount AppImage / FUSE":   sudo apt install libfuse2t64
 Drone USB port "busy"? Only one program can use the flight controller at a time —

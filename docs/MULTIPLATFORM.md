@@ -20,7 +20,7 @@ laptop, what to do every day, and what to change when a feature is added.
        ufw, .desktop   COMx, netsh,     cu.usbserial,
                        Start menu       LaunchAgent, .app
                             │
-      apps (unchanged code paths): Vision · Telemetry
+      apps (unchanged code paths): Ground Station · Vision · Telemetry
 ```
 
 | Piece | Where | What it is |
@@ -63,7 +63,7 @@ curl -fsSL https://raw.githubusercontent.com/prashaantsharma07/ISDC-27/main/inst
 bash ~/install_apps.sh ~/ISDC-27
 ```
 
-Then use the **Telemetry** and **Vision (YOLO)** dock icons. `./teammars …` also works in `~/ISDC-27`.
+Then use the **Telemetry**, **Ground Station** and **Vision (YOLO)** dock icons. `./teammars …` also works in `~/ISDC-27`.
 
 ### Windows 11
 
@@ -73,7 +73,7 @@ PowerShell, **not** as admin (it asks once for the firewall):
 irm https://raw.githubusercontent.com/prashaantsharma07/ISDC-27/main/install.ps1 | iex
 ```
 
-It installs git and uv if missing, clones to `%USERPROFILE%\ISDC-27`, sets up Vision,
+It installs git and uv if missing, clones to `%USERPROFILE%\ISDC-27`, sets up the Ground Station and Vision,
 installs Telemetry from the newest `telemetry-v*` release, and adds a **TeamMARS** Start-menu
 icon (opens the launcher).
 
@@ -108,10 +108,12 @@ macOS specifics:
 
 | App | Plug in | Start | Check it shows |
 |---|---|---|---|
-| **Vision (YOLO)** | cameras / capture cards; optionally the 433 MHz radio | launcher → Vision, or `teammars run vision` | camera picker at :8090 |
+| **Ground Station** | nothing of its own: it listens to the MAVLink Telemetry forwards on this laptop (or opens the radio itself) | launcher → Ground Station, or `teammars run ground_station` | the live map at :8080 |
+| **Vision (YOLO)** | cameras / capture cards (cameras only: no radio, no map) | launcher → Vision, or `teammars run vision` | camera picker at :8090 |
 | **Telemetry** | 433 MHz radio | launcher → Telemetry, or `teammars run telemetry` | Telemetry (QGC) window |
 
-A radio can only be opened by one program at a time (see [vision/README.md](../vision/README.md)).
+A radio can only be opened by one program at a time: Telemetry owns it and forwards MAVLink to the Ground Station on the same laptop.
+One host laptop runs all three apps; the other laptops only open the browser pages (`:8080` map, `:8090` cameras).
 
 On every laptop, run once after setup:
 
@@ -135,7 +137,7 @@ teammars firewall     # lets the other laptops reach this one (asks for admin)
 | `teammars paths` | Where logs and pid files go on this OS |
 
 Update a laptop: run its installer command again (Ubuntu: `bash ~/ISDC-27/install_apps.sh ~/ISDC-27`).
-It pulls `main` and keeps settings, maps and 3D flights. A laptop set up from the old `xplat` branch
+It pulls `main` and keeps settings, maps and recorded flights (on Ubuntu, Vision's old `tiles/` move to `ground_station/tiles/`; `vision/flights/` stays untouched). A laptop set up from the old `xplat` branch
 moves to `main` the same way: use the commands in §3, without any `TEAMMARS_REPO` / `TEAMMARS_BRANCH` setting.
 
 ---

@@ -4,6 +4,3 @@ torchvision
 ultralytics
 opencv-python
 numpy
-# drone telemetry on the feed (MAVLink over the USB radio / Pixhawk USB)
-pymavlink
-pyserial

@@ -43,7 +43,7 @@ uv pip install --python "$DIR/.teammars/bin/python" -q psutil pyserial
 TM="$DIR/teammars"
 
 if [ "$(uname)" = "Darwin" ]; then
-  step "3. apps (Vision; large download the first time)"
+  step "3. apps (Ground Station + Vision; large download the first time)"
   "$TM" install all
 
   step "4. Telemetry (QGroundControl build for macOS)"
