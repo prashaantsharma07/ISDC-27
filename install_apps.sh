@@ -48,6 +48,7 @@ bash "$V/setup.sh"
 
 echo "== 3b. Ground Station (live map; runs from the repo; keeps maps from Vision, an old .venv and flight data)"
 G="$REPO/ground_station"
+pkill -f "gs.py (pilot|mission|front|down)" 2>/dev/null || true   # the old Ground Station holds the same port
 pkill -f ground_station.py 2>/dev/null || true
 bash "$G/setup.sh"
 
