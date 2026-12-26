@@ -45,6 +45,9 @@ try:
     import teammars_platform as tp
 except ImportError:  # Vision copied out of the repo: Linux behaviour as before
     tp = None
+sys.path.insert(0, HERE)  # python -I leaves the script's folder off the path
+import detlog  # noqa: E402
+
 PURPLE = (247, 46, 157)  # BGR of #9D2EF7
 SNOW = (250, 250, 255)  # BGR of #FFFAFA
 MODES = ("yolo", "motion", "edges", "off")
@@ -359,6 +362,8 @@ class Feed:
             if self.mode == mode:
                 self.dets, self.info, self.det_time = dets, info, time.time()
                 self.ai_ms = 0.8 * self.ai_ms + 0.2 * (time.time() - t0) * 1000
+                if mode == "yolo":
+                    detlog.check(self.id, frame, dets, draw)
 
     def render(self, frame, height):
         """Frame as viewers see it: resized, AI overlay. Boxes older than 1 s are dropped."""

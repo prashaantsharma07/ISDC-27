@@ -73,6 +73,7 @@ jobs:
         run: |
           cd vision
           python -I test_camera.py
+          python -I test_detlog.py
 
       - name: Logs
         if: always()
