@@ -18,9 +18,11 @@ imported inside the functions that use them.
 """
 import os
 import socket
+import socketserver
 import subprocess
 import sys
 import time
+from http.server import ThreadingHTTPServer
 
 if sys.platform.startswith("linux"):
     OS = "linux"
@@ -34,7 +36,7 @@ elif sys.platform == "darwin":
 else:
     raise RuntimeError("unsupported operating system: " + sys.platform)
 
-__all__ = ["OS", "data_dir", "app_config_file", "venv_python", "list_cameras", "camera_api", "open_camera", "list_serial",
+__all__ = ["OS", "WebServer", "data_dir", "app_config_file", "venv_python", "list_cameras", "camera_api", "open_camera", "list_serial",
            "find_radio", "port_users", "local_ips", "port_free", "open_url", "start", "stop", "is_running",
            "open_firewall", "autostart", "add_shortcut"]
 
@@ -123,6 +125,15 @@ def port_users(device):
 
 
 # ------------------------------------------------------------------ network
+class WebServer(ThreadingHTTPServer):
+    """Web server of our apps. Skips Python's reverse lookup of the host name, which takes about 35 s on macOS."""
+    daemon_threads = True
+
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 def local_ips():
     """IPv4 addresses of this laptop, without loopback and virtual (docker/VM) interfaces."""
     ips = []

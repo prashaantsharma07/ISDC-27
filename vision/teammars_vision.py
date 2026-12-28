@@ -599,7 +599,7 @@ def main():
 
     app = Vision(a.port, a.mode)
     try:
-        server = ThreadingHTTPServer((a.host, a.port), make_handler(app))
+        server = (tp.WebServer if tp else ThreadingHTTPServer)((a.host, a.port), make_handler(app))
     except OSError:
         # already running (second click on the dock icon): just show it
         print(f"Vision is already running on port {a.port}; opening it.")

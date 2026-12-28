@@ -27,7 +27,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
@@ -557,8 +557,7 @@ CTYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=
           ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".ico": "image/x-icon"}
 
 
-class Server(ThreadingHTTPServer):
-    daemon_threads = True
+class Server(tp.WebServer):
     allow_reuse_address = tp.OS != "windows"  # there it would let two servers share the port
     mav: Mav
     flights: Flights

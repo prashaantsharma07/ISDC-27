@@ -9,6 +9,7 @@ import tempfile
 import textwrap
 import time
 import unittest
+import unittest.mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -104,10 +105,10 @@ class Command(unittest.TestCase):
     def test_launcher_start_stop(self):
         """The web launcher starts and stops an app over its local API, and refuses foreign pages."""
         import threading, urllib.request, urllib.error, json
-        from http.server import ThreadingHTTPServer
         import teammars_launcher as tl
         lp = free_port()
-        srv = ThreadingHTTPServer(("127.0.0.1", lp), tl.handler(tl.Launcher(self.m)))
+        with unittest.mock.patch("socket.getfqdn", side_effect=AssertionError("slow name lookup")):
+            srv = tp.WebServer(("127.0.0.1", lp), tl.handler(tl.Launcher(self.m)))
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         base = "http://127.0.0.1:%d" % lp
 

@@ -11,7 +11,7 @@ import sys
 import threading
 import time
 import urllib.request
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 
 import teammars
 import teammars_platform as tp
@@ -174,8 +174,7 @@ def main(manifest, port=8000, browser=True, background=True):
         if browser:
             tp.open_url(url)
         return
-    srv = ThreadingHTTPServer(("127.0.0.1", port), handler(Launcher(manifest)))
-    srv.daemon_threads = True
+    srv = tp.WebServer(("127.0.0.1", port), handler(Launcher(manifest)))
     print("launcher:", url, flush=True)
     if browser:
         threading.Timer(0.5, lambda: tp.open_url(url)).start()
