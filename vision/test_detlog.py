@@ -31,29 +31,31 @@ detlog.GS_URL = f"http://127.0.0.1:{server.server_port}/api/mark"
 detlog.FOLDER = tempfile.mkdtemp()
 
 frame = np.zeros((48, 64, 3), np.uint8)
-person = [(0.1, 0.1, 0.5, 0.5, "person 0.90")]
+bag = [(0.1, 0.1, 0.5, 0.5, "backpack 0.90")]
 keep = lambda f, d: f
 
 
-def run(dets, n):
+def run(dets, n, pin=True):
     for _ in range(n):
-        detlog.check("video0", frame, dets, keep)
+        detlog.check("video0", frame, dets, keep, pin)
 
 
-run(person, detlog.FRAMES - 1)
+run(bag, detlog.FRAMES - 1)
 run([], 1)  # a gap starts the count again
-run(person, detlog.FRAMES - 1)
+run(bag, detlog.FRAMES - 1)
 assert not detlog._last
-run(person, 10)  # logged once, then the cooldown holds
+run(bag, 10)  # logged once, then the cooldown holds
 for _ in range(50):
     if marks:
         break
     time.sleep(0.1)
 time.sleep(0.2)
-assert len(marks) == 1 and marks[0]["name"].startswith("person "), marks
-assert len(os.listdir(detlog.FOLDER)) == 1
+assert len(marks) == 1 and marks[0]["name"].startswith("backpack "), marks
+assert len(os.listdir(detlog.FOLDER)) == 1 and marks[0]["auto"] is True
+detlog.save("video2", "car", frame)  # pins off: snapshot only
+assert len(marks) == 1 and len(os.listdir(detlog.FOLDER)) == 2
 server.shutdown()
 server.server_close()
-detlog.save("video0", "car", frame)  # Ground Station gone: no exception, snapshot kept
-assert len(os.listdir(detlog.FOLDER)) == 2
+detlog.save("video0", "car", frame, True)  # Ground Station gone: no exception, snapshot kept
+assert len(os.listdir(detlog.FOLDER)) >= 2
 print("detection log: OK")

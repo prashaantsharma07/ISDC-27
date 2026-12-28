@@ -151,6 +151,7 @@ def main():
         drone.gas, drone.lat, drone.rangefinder = 700.0, 303565000, True  # 11 m north, low over the ground
         wait("moved", lambda: (p := call("/api/flight")["points"][-1])[1] == 30.3565 and p[3] == 2.5)
         now, past = call("/api/mark", {}), call("/api/mark", {"file": file, "at": 0})
+        assert "auto" not in now
         assert now["lat"] == 30.3565 and now["alt"] == 2.5 and now["alt_src"] == "rangefinder", now
         assert now["sensors"] == {"GAS_CO": 700.0} and now["name"] == "Point 2", now
         assert past["lat"] == 30.3564 and past["alt"] == 12.35 and past["sensors"] == {"GAS_CO": 412.0}, past

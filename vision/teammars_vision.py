@@ -258,6 +258,7 @@ class Feed:
     def __init__(self, fid: str, source: str, mode: str, name: str):
         self.id, self.source, self.src, self.name = fid, source, parse_source(source), name
         self.mode, self.size = mode, "720"
+        self.pins = False  # map pins from this camera: switch on for the down camera only
         self.running = True
         self.frame, self.seq, self.cam_fps, self.connected = None, 0, 0.0, False
         self.new_frame = threading.Condition()
@@ -289,7 +290,7 @@ class Feed:
 
     def state(self):
         h, w = self.frame.shape[:2] if self.frame is not None else (0, 0)
-        return {"id": self.id, "name": self.name, "source": self.source, "mode": self.mode, "size": self.size,
+        return {"id": self.id, "name": self.name, "source": self.source, "mode": self.mode, "size": self.size, "pins": self.pins,
                 "connected": self.connected, "res": [w, h], "cam_fps": round(self.cam_fps, 1),
                 "out_fps": round(self.out_fps, 1), "ai_ms": round(self.ai_ms), "info": self.info,
                 "error": self.error, "clients": self.clients, "restarts": self.restarts, "why": self.why,
@@ -363,7 +364,7 @@ class Feed:
                 self.dets, self.info, self.det_time = dets, info, time.time()
                 self.ai_ms = 0.8 * self.ai_ms + 0.2 * (time.time() - t0) * 1000
                 if mode == "yolo":
-                    detlog.check(self.id, frame, dets, draw)
+                    detlog.check(self.id, frame, dets, draw, self.pins)
 
     def render(self, frame, height):
         """Frame as viewers see it: resized, AI overlay. Boxes older than 1 s are dropped."""
@@ -545,6 +546,11 @@ def make_handler(app: Vision):
                     feed.mode, feed.error = body["mode"], ""
                 if body.get("size") in SIZES:
                     feed.size = body["size"]
+                if isinstance(body.get("pins"), bool):
+                    if body["pins"]:  # only one camera can be the down camera
+                        for other in list(app.feeds.values()):
+                            other.pins = False
+                    feed.pins = body["pins"]
                 if body.get("restart"):
                     feed.restart()
                 return self._json(feed.state())
