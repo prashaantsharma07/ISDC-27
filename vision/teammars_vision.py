@@ -38,6 +38,8 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
+BRAND = os.path.join(os.path.dirname(HERE), "brand")  # shared with the Ground Station
+BRAND_FILES = {"/theme.js": "theme.js", "/intro.js": "intro.js", "/logo.png": "vision_icon.png"}
 # OS-specific parts (camera list and names, capture backend, IPs, settings paths) come from the
 # platform layer at the repo root, so Vision runs the same on Linux, Windows and macOS
 sys.path.insert(0, os.path.dirname(HERE))
@@ -45,6 +47,11 @@ try:
     import teammars_platform as tp
 except ImportError:  # Vision copied out of the repo: Linux behaviour as before
     tp = None
+sys.path.insert(0, HERE)  # python -I leaves this folder out
+try:
+    import feed_beta  # "Clear view" beta: not in the repo yet, only on laptops that test it
+except ImportError:
+    feed_beta = None
 PURPLE = (247, 46, 157)  # BGR of #9D2EF7
 SNOW = (250, 250, 255)  # BGR of #FFFAFA
 MODES = ("yolo", "motion", "edges", "off")
@@ -260,6 +267,8 @@ class Feed:
         self.new_frame = threading.Condition()
         self.dets, self.det_time, self.info, self.ai_ms, self.error = [], 0.0, "", 0.0, ""
         self.jpeg, self.out_fps, self.clients = None, 0.0, 0
+        self.beta = {"straighten": 0, "clean": 0} if feed_beta else None
+        self.fix = feed_beta.Fix() if feed_beta else None
         self.clients_lock = threading.Lock()
         self.new_jpeg = threading.Condition()
         self.cam_gen, self.restarts, self.frame_t, self.restart_t, self.why = 0, 0, 0.0, time.time(), ""
@@ -290,7 +299,7 @@ class Feed:
                 "connected": self.connected, "res": [w, h], "cam_fps": round(self.cam_fps, 1),
                 "out_fps": round(self.out_fps, 1), "ai_ms": round(self.ai_ms), "info": self.info,
                 "error": self.error, "clients": self.clients, "restarts": self.restarts, "why": self.why,
-                "cam_gen": self.cam_gen, "frame_age": round(time.time() - self.frame_t, 1) if self.frame_t else None}
+                "cam_gen": self.cam_gen, "beta": self.beta, "frame_age": round(time.time() - self.frame_t, 1) if self.frame_t else None}
 
     def stop(self):
         self.running = False
@@ -360,7 +369,17 @@ class Feed:
                 self.dets, self.info, self.det_time = dets, info, time.time()
                 self.ai_ms = 0.8 * self.ai_ms + 0.2 * (time.time() - t0) * 1000
 
-    def render(self, frame, height):
+    def _beta(self, step, frame, fix):
+        """One step of the Clear view beta. An error switches the beta off: the picture always goes on."""
+        if not (self.beta and self.beta[step]):
+            return frame
+        try:
+            return getattr(fix, step)(frame, self.beta[step])
+        except Exception as e:
+            self.beta, self.error = None, f"Clear view switched off: {type(e).__name__}: {e}"
+            return frame
+
+    def render(self, frame, height, fix):
         """Frame as viewers see it: resized, AI overlay. Boxes older than 1 s are dropped."""
         h, w = frame.shape[:2]
         if height and height < h:
@@ -369,11 +388,12 @@ class Feed:
             frame = cv2.resize(frame, (nw, nh), interpolation=cv2.INTER_AREA)
         else:
             frame = frame.copy()
+        frame = self._beta("clean", frame, fix)
         if self.mode == "edges":
             frame = edges(frame)
         elif self.mode in ("yolo", "motion") and time.time() - self.det_time < 1.0:
             draw(frame, self.dets)
-        return frame
+        return self._beta("straighten", frame, fix)  # after the boxes, so they stay on their objects
 
     def _encode(self):
         seen, last = 0, time.time()
@@ -390,7 +410,7 @@ class Feed:
                 continue
             self.out_fps = 0.9 * self.out_fps + 0.1 / max(now - last, 1e-3)
             last = now
-            ok, jpg = cv2.imencode(".jpg", self.render(frame, SIZES[self.size]), [cv2.IMWRITE_JPEG_QUALITY, 80])
+            ok, jpg = cv2.imencode(".jpg", self.render(frame, SIZES[self.size], self.fix), [cv2.IMWRITE_JPEG_QUALITY, 80])
             if ok:
                 with self.new_jpeg:
                     self.jpeg = jpg.tobytes()
@@ -400,7 +420,7 @@ class Feed:
         frame = self.frame
         if frame is None:
             return None
-        ok, jpg = cv2.imencode(".jpg", self.render(frame, 0), [cv2.IMWRITE_JPEG_QUALITY, 95])
+        ok, jpg = cv2.imencode(".jpg", self.render(frame, 0, feed_beta and feed_beta.Fix()), [cv2.IMWRITE_JPEG_QUALITY, 95])
         return jpg.tobytes() if ok else None
 
 
@@ -462,9 +482,9 @@ def make_handler(app: Vision):
         def _json(self, obj, code=200):
             self._send(code, json.dumps(obj).encode())
 
-        def _file(self, name):
-            with open(os.path.join(WEB, name), "rb") as fh:
-                self._send(200, fh.read(), "text/html; charset=utf-8")
+        def _file(self, name, folder=WEB, ctype="text/html; charset=utf-8"):
+            with open(os.path.join(folder, name), "rb") as fh:
+                self._send(200, fh.read(), ctype)
 
         def _stream(self, feed: Feed):
             self.send_response(200)
@@ -502,6 +522,8 @@ def make_handler(app: Vision):
             parts = path.strip("/").split("/")
             if path == "/":
                 return self._file("index.html")
+            if path in BRAND_FILES and os.path.isdir(BRAND):
+                return self._file(BRAND_FILES[path], BRAND, "image/png" if path.endswith(".png") else "text/javascript; charset=utf-8")
             if path == "/api/state":
                 return self._json(dict(app.state(), local=self._local()))
             if path == "/api/devices":
@@ -540,6 +562,9 @@ def make_handler(app: Vision):
                     feed.mode, feed.error = body["mode"], ""
                 if body.get("size") in SIZES:
                     feed.size = body["size"]
+                for k in feed.beta or ():
+                    if type(body.get(k)) is int:
+                        feed.beta[k] = min(100, max(0, body[k]))
                 if body.get("restart"):
                     feed.restart()
                 return self._json(feed.state())

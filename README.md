@@ -123,7 +123,22 @@ Cameras only. Pick a camera, start it **with YOLO** or **camera only**, and watc
 | Colour + strength | | nine looks, such as *Cut haze* and *Mars dust* | you |
 | Mirror / Upside down | `H` / `V` | flips the picture | you |
 | Size: Full to 360 | | smaller = less network traffic | everyone |
-| Full screen / Info / Controls | `F` / `I` / `Tab` | | you |
+| Options / Full screen | `Tab` / `F` | two large buttons on the picture, also in full screen | you |
+| Info | `I` | frame rate, size and what the AI sees | you |
+| Screen colours | | *Dark*, *Sunlight* or *Yellow on black* | you, in both apps |
+
+![The Ground Station in the Sunlight colours](docs/images/ground_station_sunlight.jpg)
+
+**In bright sun:** choose *Sunlight* (black on white) or *Yellow on black* at the top of the Ground Station or Vision. Each
+laptop keeps its own choice, for both apps. Turn the screen brightness up too: that helps more than any colour.
+
+![Opening screens of the Ground Station and Vision](docs/images/intro.jpg)
+
+**Opening screen:** press the MARS logo or any key. It shows once per browser tab, and the Ground Station skips it when the
+drone is armed or a flight is being recorded.
+
+**In progress: Clear view (beta).** We are testing a local filter that straightens the fisheye of our analog FPV cameras
+and calms the noise in the picture. It is not in this repo yet.
 
 Video and AI run separately, so a slow detector makes boxes trail; it does not slow the picture.
 Details: [`vision/README.md`](vision/README.md).

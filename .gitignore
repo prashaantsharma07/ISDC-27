@@ -8,6 +8,8 @@ __pycache__/
 # YOLO weights (setup.sh downloads them)
 vision/*.pt
 .teammars/
+# "Clear view" camera beta, still being tested on our laptops
+vision/feed_beta.py
 # Vision's recordings and maps from before the split (laptops keep them; setup moves the maps)
 vision/flights/
 vision/tiles/

@@ -35,7 +35,8 @@ telemetry, the map or the controls. If it stops, panel 2 just shows "Connectingâ
 | Colour (LUT) + strength | Natural, Punchy, Lift shadows, Cut haze, Mars dust, Warm, Cool, Night green, Mono, done by the browser's GPU | you |
 | Mirror (`H`) / Upside down (`V`) | flips the picture | you |
 | Size: Full / 1080 / 720 / 480 / 360 | smaller = less to send and decode, for slow Wi-Fi or a weak laptop | everyone on this camera |
-| Full screen (`F`, or double-click) | | you |
+| Options (`Tab`) and Full screen (`F`, or double-click): large buttons on the picture | | you |
+| Screen colours: Dark, Sunlight, Yellow on black (shared with the Ground Station) | | you |
 
 **Map.** Vision is cameras only. The live map, the flight path and marked points are the separate **Ground Station**
 app (port 8080): the **Map** tab at the top of the camera picker (and the Map link in the control panel) opens it.

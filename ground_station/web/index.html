@@ -6,18 +6,19 @@
 <title>Ground Station</title>
 <link rel="icon" href="/logo.png">
 <link rel="stylesheet" href="/leaflet/leaflet.css">
+<script src="/theme.js"></script>
 <style>
-  :root { --bg: #0A0A0F; --card: #15111d; --line: #3a3048; --purple: #9D2EF7; --lilac: #cf9bff; --snow: #FFFAFA; --dim: #c0b7cc;
+  :root { --bg: #0A0A0F; --card: #15111d; --line: #3a3048; --purple: #9D2EF7; --lilac: #cf9bff; --snow: #FFFAFA; --dim: #c0b7cc; --btn: #221b2e; --tint: #2b1a3d; --on: #FFFAFA; --veil: rgba(10, 10, 15, .8); --bad: #ff8a80;
           --ok: #35d07f; --warn: #ffb938; --red: #b3121d; --mark: #ffd166; }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   html, body { margin: 0; height: 100%; }
   body { display: flex; flex-direction: column; background: var(--bg); color: var(--snow); font: 15px/1.4 system-ui, sans-serif; }
   button, select, input { font: inherit; color: var(--snow); }
-  button, select, input[type=text] { min-height: 40px; background: #221b2e; border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; }
+  button, select, input[type=text] { min-height: 40px; background: var(--btn); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; }
   button, select, summary { cursor: pointer; } button:hover:enabled { border-color: var(--lilac); }
-  button.primary { background: var(--purple); border-color: var(--purple); font-weight: 650; } button.danger { background: var(--red); border-color: var(--red); }
-  button:disabled { cursor: default; background: #221b2e; border-color: var(--line); color: var(--dim); }
+  button.primary { color: var(--on); background: var(--purple); border-color: var(--purple); font-weight: 650; } button.danger { color: #fff; background: var(--red); border-color: var(--red); }
+  button:disabled { cursor: default; background: var(--btn); border-color: var(--line); color: var(--dim); }
   :focus-visible { outline: 3px solid var(--lilac); outline-offset: 2px; }
   small, .dim { color: var(--dim); font-size: 13px; font-weight: 400; } h2 { font-size: 15px; font-weight: 650; margin: 0; }
 
@@ -25,14 +26,14 @@
   header img { width: 38px; height: 38px; } h1 { font-size: 18px; margin: 0; white-space: nowrap; }
   nav { display: flex; gap: 4px; margin: 0 auto 0 12px; }
   nav a { color: var(--dim); text-decoration: none; padding: 8px 14px; border-radius: 8px; font-weight: 600; }
-  nav a:hover { color: var(--snow); } nav a[aria-current] { color: var(--snow); background: #2b1a3d; box-shadow: inset 0 -3px var(--purple); }
+  nav a:hover { color: var(--snow); } nav a[aria-current] { color: var(--snow); background: var(--tint); box-shadow: inset 0 -3px var(--purple); }
   .pill { display: flex; align-items: center; gap: 8px; font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .pill::before { content: ""; width: 11px; height: 11px; border-radius: 50%; background: var(--dim); }
   .pill.ok::before { background: var(--ok); } .pill.warn { color: var(--warn); } .pill.warn::before { background: var(--warn); }
   .pill.rec::before { background: #ff4d5a; animation: blink 1.4s infinite; } @keyframes blink { 50% { opacity: .25; } }
   header .pill { margin-left: 8px; }
 
-  #lost { background: var(--red); padding: 9px 16px; text-align: center; font-size: 17px; font-weight: 650; }
+  #lost { color: #fff; background: var(--red); padding: 9px 16px; text-align: center; font-size: 17px; font-weight: 650; }
   main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 372px; }
   #left { display: flex; flex-direction: column; min-width: 0; }
   #nums { display: grid; grid-template-columns: repeat(4, 1fr); margin: 0; border-bottom: 1px solid var(--line); }
@@ -41,7 +42,7 @@
   #nums dd small { font-size: 18px; font-weight: 500; } #turn { font-size: 15px; font-weight: 500; margin-left: 10px; color: var(--dim); }
   #turn svg { width: 18px; height: 18px; vertical-align: -3px; fill: var(--snow); }
   .stale dd, .stale .sens b:not(.none) { opacity: .45; }
-  .bar { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 8px 16px; background: #2b1a3d; font-weight: 600; }
+  .bar { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 8px 16px; background: var(--tint); font-weight: 600; }
   #mapbox { flex: 1; position: relative; min-height: 260px; }
   #map { position: absolute; inset: 0; background: #101018; font: inherit; }
   #follow { position: absolute; top: 10px; right: 10px; z-index: 1000; background: var(--bg); font-weight: 600; }
@@ -55,7 +56,7 @@
   .start { transform: translate(-50%, -12px); flex-direction: column; gap: 4px; color: #06210f; }
   .start::before { content: ""; width: 18px; height: 18px; border-radius: 50%; background: var(--ok); border: 3px solid #fff; box-shadow: 0 0 0 2px var(--bg); }
   .start span { background: var(--ok); padding: 1px 7px; border-radius: 5px; box-shadow: 0 0 0 2px var(--bg); }
-  .pin { transform: translate(-14px, -100%); color: var(--bg); padding-bottom: 7px; pointer-events: none; }
+  .pin { transform: translate(-14px, -100%); color: #0A0A0F; padding-bottom: 7px; pointer-events: none; }
   .pin b { pointer-events: auto; position: relative; min-width: 28px; height: 28px; padding: 0 5px; display: grid; place-items: center; font-size: 15px; background: var(--mark); border: 2px solid var(--bg); border-radius: 14px; }
   .pin b::after { content: ""; position: absolute; left: 7px; top: 100%; border: 5px solid transparent; border-top: 8px solid var(--bg); }
   .pin span { margin-left: -6px; padding: 2px 8px 2px 10px; max-width: 170px; overflow: hidden; text-overflow: ellipsis; background: var(--bg); color: var(--snow); border-radius: 0 6px 6px 0; z-index: -1; }
@@ -63,9 +64,9 @@
   .drone { width: 40px; height: 40px; display: block; } .drone path { fill: #1677ff; stroke: #fff; stroke-width: 2.5; stroke-linejoin: round; } .lost .drone path { fill: #8b8b96; }
   .lost::after { content: "last known"; position: absolute; top: 38px; left: 50%; transform: translateX(-50%); padding: 1px 7px; border-radius: 5px; background: var(--bg); color: var(--snow); font: 600 12px system-ui; white-space: nowrap; }
   .leaflet-tooltip { background: var(--bg); color: var(--snow); border: 1px solid var(--line); font: 600 14px system-ui; } .leaflet-tooltip-top::before { border-top-color: var(--bg); }
-  .leaflet-container .leaflet-control-attribution { background: rgba(10, 10, 15, .8); color: var(--dim); } .leaflet-control-attribution a { color: var(--snow); }
-  .leaflet-bar a, .leaflet-bar a:hover { background: var(--bg); color: var(--snow); border-color: var(--line); } .leaflet-touch .leaflet-bar a, .leaflet-bar a { width: 40px; height: 40px; line-height: 40px; } .leaflet-bar a.leaflet-disabled { background: #221b2e; color: #81788f; }
-  .leaflet-control-scale-line { background: rgba(10, 10, 15, .8); color: var(--snow); border-color: var(--snow); text-shadow: none; }
+  .leaflet-container .leaflet-control-attribution { background: var(--veil); color: var(--dim); } .leaflet-control-attribution a { color: var(--snow); }
+  .leaflet-bar a, .leaflet-bar a:hover { background: var(--bg); color: var(--snow); border-color: var(--line); } .leaflet-touch .leaflet-bar a, .leaflet-bar a { width: 40px; height: 40px; line-height: 40px; } .leaflet-bar a.leaflet-disabled { background: var(--btn); color: #81788f; }
+  .leaflet-control-scale-line { background: var(--veil); color: var(--snow); border-color: var(--snow); text-shadow: none; }
 
   aside { border-left: 1px solid var(--line); padding: 14px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; }
   .row { display: flex; gap: 8px; align-items: center; } .row select { flex: 1; min-width: 0; } #notehost { display: block; margin-top: 6px; }
@@ -81,7 +82,7 @@
   #marks { flex: 1 1 0; overflow-y: auto; margin: 0 -4px; padding: 4px; list-style: none; display: flex; flex-direction: column; gap: 8px; }
   #marks li { flex: none; padding: 0; } #marks li.sel { border-color: var(--mark); } #marks .det { padding: 0 12px 12px; }
   .mk { width: 100%; background: none; border: 0; text-align: left; display: grid; grid-template-columns: auto 1fr auto; gap: 0 10px; align-items: center; padding: 9px 12px; }
-  .mk .no { grid-row: span 2; min-width: 28px; height: 28px; border-radius: 14px; display: grid; place-items: center; background: var(--mark); color: var(--bg); font-weight: 700; }
+  .mk .no { grid-row: span 2; min-width: 28px; height: 28px; border-radius: 14px; display: grid; place-items: center; background: var(--mark); color: #0A0A0F; font-weight: 700; }
   .mk .nm { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sel .nm { white-space: normal; overflow-wrap: anywhere; }
   .mk .hi { font-weight: 650; } .mk small { grid-column: 2 / 4; } .det .row { margin-top: 12px; } .det .row button { flex: 1; }
 
@@ -102,12 +103,14 @@
 </style>
 </head>
 <body>
+<script src="/intro.js" data-color="#FFFAFA" data-logo="/logo.png" data-name="Ground Station"></script>
 <header>
   <img src="/logo.png" alt="TeamMARS">
   <h1>Ground Station</h1>
   <nav aria-label="Apps"><a href="/" aria-current="page">Map</a><a id="cams" href="#">Cameras</a></nav>
   <span class="pill rec" id="rec" hidden></span>
   <span class="pill" id="link">Connecting…</span>
+  <select class="themepick" aria-label="Screen colours" title="Screen colours"></select>
   <button id="setup" hidden>Connect &amp; share</button>
 </header>
 <div id="lost" role="alert" hidden><span id="lostmsg"></span> <span id="lostsec" aria-hidden="true"></span></div>
@@ -425,6 +428,7 @@ async function poll() {
   let wait = 200;
   try {
     S = await api("/api/state"); offline = false;
+    if (S.recording || S.values.armed) window.closeIntro?.(true);   // never in the way of a flight
     const file = pick || S.current;
     if (file !== V.file) show(file);
     if (file) {

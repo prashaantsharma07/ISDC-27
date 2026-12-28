@@ -637,7 +637,9 @@ class Handler(BaseHTTPRequestHandler):
                 raise Refused(404, "This map tile is not on the laptop (run tools/prefetch_tiles.py while online).")
             return self._send(200, *t, cache="max-age=86400")
         if path == "/logo.png":
-            file = Path(ROOT, "brand", "MARS_logo_128.png")
+            file = Path(ROOT, "brand", "MARS_logo_256.png")
+        elif path in ("/theme.js", "/intro.js"):  # shared with Vision
+            file = Path(ROOT, "brand", path[1:])
         else:
             try:
                 file = Path(WEB, path.strip("/") or "index.html").resolve()
