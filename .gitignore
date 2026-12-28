@@ -11,6 +11,8 @@ vision/*.pt
 # Vision's recordings and maps from before the split (laptops keep them; setup moves the maps)
 vision/flights/
 vision/tiles/
+# Vision's detection snapshots
+vision/detections/
 # Ground Station: its own environment, offline maps, recorded flights, last radio setting
 ground_station/.venv/
 ground_station/tiles/

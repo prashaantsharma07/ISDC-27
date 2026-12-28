@@ -76,6 +76,10 @@
   </div>
   <div class="note" id="modenote">YOLO = objects · Motion / Edges = OpenCV · Off = camera only</div>
 
+  <h2>Map pins</h2>
+  <button class="big" id="pins" aria-pressed="false">Map pins: off</button>
+  <div class="note">Turn on for the down camera only: a pin marks where the drone is.</div>
+
   <h2>Colour (LUT)</h2>
   <div class="grid" id="luts"></div>
   <label class="note" for="amt">Strength <span id="amtv">100%</span></label>
@@ -159,6 +163,7 @@ async function setFeed(obj) {
   if (r.ok) show(await r.json());
 }
 $("mode").onclick = e => e.target.dataset.v && setFeed({ mode: e.target.dataset.v });
+$("pins").onclick = () => feed && setFeed({ pins: !feed.pins });
 $("size").onclick = e => e.target.dataset.v && setFeed({ size: e.target.dataset.v });
 
 // ---------- screenshot: full-resolution frame from the server, with this viewer's colour and flips; the video keeps running
@@ -207,6 +212,8 @@ $("reconnect").onclick = async () => { toast("Reconnecting the camera…"); awai
 $("feed").onerror = () => setTimeout(() => { $("feed").src = streamUrl(); }, 1000);   // server restarted: reconnect
 function show(f) {
   feed = f;
+  $("pins").textContent = "Map pins: " + (f.pins ? "on" : "off");
+  $("pins").classList.toggle("on", f.pins); $("pins").setAttribute("aria-pressed", f.pins);
   document.querySelectorAll("#mode button").forEach(b => b.classList.toggle("on", b.dataset.v === f.mode));
   document.querySelectorAll("#size button").forEach(b => b.classList.toggle("on", b.dataset.v === f.size));
   $("modenote").innerHTML = f.error ? `<span class="err">${f.error.replace(/</g, "&lt;")}</span>` : "YOLO = objects · Motion / Edges = OpenCV · Off = camera only";

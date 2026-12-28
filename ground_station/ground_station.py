@@ -532,6 +532,8 @@ class Flights:
                 if age(self.mav.v.get("pos_t", 0.0)) > 3:
                     raise Refused(409, "No fresh GPS position from the drone. Click a point on the path to mark it.")
                 file, d, t, m = self.current, self.rec, round(time.time(), 1), self.mav.moment()
+                if body.get("auto") is True:  # placed by detection logging, not by the crew
+                    m["auto"] = True
             m = {"id": d["next_id"], "t": t, "name": self._name(body.get("name"), d["next_id"]), **m}
             d["next_id"] += 1
             d["marks"].append(m)

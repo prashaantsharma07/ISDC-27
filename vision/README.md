@@ -47,6 +47,12 @@ boxes the detector has finished. A slow detector makes the boxes trail by a fram
 the picture (measured: 30 fps out with a 60 ms detector). A camera that gives only 15 fps (dim light)
 still gives 15.
 
+**Detection log.** In YOLO mode, a `car` or `backpack` seen 3 results in a row is saved to `detections/`
+(at most every 15 s per object and camera). Map pins are **off** by default: switch **Map pins** on in the viewer
+of the down camera. If Ground Station is recording with a fresh GPS fix, it gets a pin at the drone's position,
+shown in lilac. Change the list in `detlog.py`; for a Ground Station on another laptop set
+`TEAMMARS_GS_URL=http://<its IP>:8080`. Self-test: `.venv/bin/python -I test_detlog.py`.
+
 Telemetry's camera panel 2 default (`http://127.0.0.1:8090/stream.mjpg`) shows the first running camera.
 Starting, stopping and quitting cameras only works on the laptop running Vision; viewers on other laptops can
 change AI and size. Log when started from the dock: `~/.cache/teammars-vision.log`.

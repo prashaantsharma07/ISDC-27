@@ -59,6 +59,7 @@
   .pin b { pointer-events: auto; position: relative; min-width: 28px; height: 28px; padding: 0 5px; display: grid; place-items: center; font-size: 15px; background: var(--mark); border: 2px solid var(--bg); border-radius: 14px; }
   .pin b::after { content: ""; position: absolute; left: 7px; top: 100%; border: 5px solid transparent; border-top: 8px solid var(--bg); }
   .pin span { margin-left: -6px; padding: 2px 8px 2px 10px; max-width: 170px; overflow: hidden; text-overflow: ellipsis; background: var(--bg); color: var(--snow); border-radius: 0 6px 6px 0; z-index: -1; }
+  .pin.auto b, .mk .no.auto { background: #cf9bff; }
   .pin.sel b { background: #fff; box-shadow: 0 0 0 4px var(--purple); }
   .drone { width: 40px; height: 40px; display: block; } .drone path { fill: #1677ff; stroke: #fff; stroke-width: 2.5; stroke-linejoin: round; } .lost .drone path { fill: #8b8b96; }
   .lost::after { content: "last known"; position: absolute; top: 38px; left: 50%; transform: translateX(-50%); padding: 1px 7px; border-radius: 5px; background: var(--bg); color: var(--snow); font: 600 12px system-ui; white-space: nowrap; }
@@ -263,13 +264,13 @@ function drawMarks() {
   $("marktitle").textContent = "Marked points" + (V.marks.length ? ` (${V.marks.length})` : "");
   $("marks").innerHTML = V.marks.slice().sort((a, b) => b.id - a.id).map(m => `
     <li class="card${m.id === sel ? " sel" : ""}"><button class="mk" id="mk${m.id}" data-id="${m.id}" aria-expanded="${m.id === sel}">
-      <span class="no">${m.id}</span><span class="nm">${esc(m.name)}</span><span class="hi">${num(m.alt, 1)} m</span>
+      <span class="no${m.auto ? " auto" : ""}">${m.id}</span><span class="nm">${esc(m.name)}</span><span class="hi">${num(m.alt, 1)} m</span>
       <small>At ${clock(m.t - V.started)}${m.id === sel ? " in the flight" : " · " + esc(sensLine(m.sensors || {}))}</small></button>
     ${m.id === sel ? `<div class="det"><small>${num(m.lat, 6)}, ${num(m.lon, 6)}${m.volt == null ? "" : ` · battery ${num(m.volt, 1)} V`}</small><div class="sens">${sensGrid(m.sensors || {})}</div>
       <div class="row"><button id="ren${m.id}" data-ren="${m.id}">Rename</button><button id="del${m.id}" data-del="${m.id}">Delete</button></div></div>` : ""}</li>`).join("")
     || '<li class="dim" style="padding:4px">None yet. Press “Mark point” in flight, or click anywhere on the path.</li>';
   pins.clearLayers();
-  V.marks.forEach(m => L.marker([m.lat, m.lon], { keyboard: false, icon: icon(`<div class="pin${m.id === sel ? " sel" : ""}"><b>${m.id}</b><span>${esc(m.name)}</span></div>`), zIndexOffset: m.id === sel ? 500 : 0 })
+  V.marks.forEach(m => L.marker([m.lat, m.lon], { keyboard: false, icon: icon(`<div class="pin${m.auto ? " auto" : ""}${m.id === sel ? " sel" : ""}"><b>${m.id}</b><span>${esc(m.name)}</span></div>`), zIndexOffset: m.id === sel ? 500 : 0 })
     .on("click", () => select(m.id)).addTo(pins));
   if (focus && focus !== document.activeElement?.id) $(focus)?.focus();
 }
