@@ -13,14 +13,26 @@ forwards them down the 433 MHz link; the MAVLink Inspector in Telemetry (Analyze
 | BARO_T | BME280 temperature | deg C |
 | BARO_H | BME280 humidity | % |
 
+It also moves the **payload servo** (MG90S on D3) from RC channel 8, which it reads from the Pixhawk:
+
+| Channel 8 | Servo |
+|---|---|
+| below 1300 (switch at 1000) | closed, 0 deg (500 us) |
+| above 1700 (switch at 2000) | open, 180 deg (2400 us) |
+| in between, or no RC data | stays where it is |
+
+After power-on the servo is closed, and it only opens once the switch has been at 1000. Set channel 8 to 1000 in the
+FlySky receiver's own failsafe too: the sketch cannot tell a failsafe value from a real one.
+
 ## Wiring
 
 | XIAO | goes to |
 |---|---|
 | D6 (TX) | Pixhawk TELEM3 **RX** |
-| D7 (RX) | Pixhawk TELEM3 **TX** |
+| D7 (RX) | Pixhawk TELEM3 **TX** (needed for the servo) |
 | GND | Pixhawk TELEM3 GND (must be shared) |
 | D4 / D5 | BME280 SDA / SCL (address 0x76, or 0x77) |
+| D3 | MG90S signal (orange). Red to a separate 5 V supply (BEC), brown to its GND **and** the XIAO GND |
 | D0 / D1 / D2 | MICS-6814 NO2 / NH3 / CO analog outputs (keep below 3.3 V) |
 
 Do not also connect TELEM3's 5 V if the XIAO is powered from USB.
@@ -51,8 +63,7 @@ shared GND, and reboot the Pixhawk after changing parameters.
 ## Build
 
 Arduino IDE, board: your XIAO ESP32 variant (e.g. "XIAO_ESP32S3"). Libraries from the Library
-Manager: "Adafruit BME280 Library" (+ "Adafruit Unified Sensor"), and a MAVLink C library that
-provides `common/mavlink.h` (e.g. "MAVLink" by Oleg Kalachev).
+Manager: "Adafruit BME280 Library" (+ "Adafruit Unified Sensor"), "ESP32Servo", and "MAVLink" by Oleg Kalachev.
 
 Gas values are raw readings, not calibrated ppm: they are good for comparing zones. The
 MICS-6814 heaters need about a minute after power-on to settle.

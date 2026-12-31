@@ -2,7 +2,8 @@
 #include <Wire.h>
 #include <math.h>
 #include <Adafruit_BME280.h>
-#include <common/mavlink.h>
+#include <MAVLink.h>
+#include <ESP32Servo.h>
 
 // ---------- EXISTING GAS SENSOR PINS ----------
 constexpr uint8_t PIN_CO  = D2;
@@ -31,6 +32,26 @@ Adafruit_BME280 bme;
 
 bool bmeOK = false;
 uint32_t lastSend = 0;
+
+// ---------- PAYLOAD SERVO (MG90S on D3, RC channel 8) ----------
+// Channel 8 near 1000 = closed (0 deg), near 2000 = open (180 deg).
+constexpr uint8_t PIN_SERVO = D3;
+constexpr uint16_t RC_OPEN_US  = 1700;  // above this: open
+constexpr uint16_t RC_CLOSE_US = 1300;  // below this: close. In between: stay as it is
+
+// Pulses for the servo itself. An MG90S needs about 500-2400 us for 180 degrees;
+// 1000-2000 us would only turn it about 90. If it buzzes at an end, move that
+// value 50 us towards 1500. Swap the two if it turns the wrong way.
+constexpr int SERVO_CLOSED_US = 500;
+constexpr int SERVO_OPEN_US   = 2400;
+
+constexpr uint8_t PIXHAWK_SYS_ID = 1;   // MAV_SYSID / SYSID_THISMAV on the Pixhawk
+
+Servo payload;
+bool seenClosed = false;  // the switch must be at CLOSED once after power-on
+bool isOpen = false;
+uint16_t rcValue = 0;
+uint32_t lastRcMs = 0;
 
 // Send one MAVLink NAMED_VALUE_FLOAT packet.
 // The value is a measurement, not a flight-control command.
@@ -72,8 +93,97 @@ void printReadings(
     );
 }
 
+void sendMessage(const mavlink_message_t &msg)
+{
+    uint8_t packet[MAVLINK_MAX_PACKET_LEN];
+    pixhawk.write(packet, mavlink_msg_to_send_buffer(packet, &msg));
+}
+
+// Tell the Pixhawk this port is alive, once per second.
+void sendHeartbeatIfDue(uint32_t now)
+{
+    static uint32_t last = 0;
+    if (now - last < 1000) {
+        return;
+    }
+    last = now;
+
+    mavlink_message_t msg;
+    mavlink_msg_heartbeat_pack(
+        MAV_SYS_ID, MAV_COMP_ID, &msg,
+        MAV_TYPE_ONBOARD_CONTROLLER, MAV_AUTOPILOT_INVALID,
+        0, 0, MAV_STATE_ACTIVE
+    );
+    sendMessage(msg);
+
+    Serial.printf(
+        "RC ch8=%u (%s) | servo %s\n",
+        rcValue,
+        lastRcMs && now - lastRcMs < 1000 ? "live" : "NO RC DATA",
+        isOpen ? "OPEN" : "CLOSED"
+    );
+}
+
+// Ask the Pixhawk for RC_CHANNELS at 10 Hz on this port. Repeated every 5 s,
+// so it also works when the Pixhawk starts later or restarts.
+void requestRcIfDue(uint32_t now)
+{
+    static uint32_t last = 0;
+    if (now - last < 5000) {
+        return;
+    }
+    last = now;
+
+    mavlink_message_t msg;
+    mavlink_msg_command_long_pack(
+        MAV_SYS_ID, MAV_COMP_ID, &msg,
+        PIXHAWK_SYS_ID, MAV_COMP_ID_AUTOPILOT1,
+        MAV_CMD_SET_MESSAGE_INTERVAL, 0,
+        MAVLINK_MSG_ID_RC_CHANNELS, 100000,  // which message, interval in us
+        0, 0, 0, 0, 0
+    );
+    sendMessage(msg);
+}
+
+void updateServo(uint16_t rc)
+{
+    if (rc < 800 || rc > 2200) {  // 0 or 65535 = no value for this channel
+        return;
+    }
+    rcValue = rc;
+    lastRcMs = millis();
+
+    if (rc < RC_CLOSE_US) {
+        seenClosed = true;
+        isOpen = false;
+    } else if (rc > RC_OPEN_US && seenClosed) {
+        isOpen = true;
+    }
+    payload.writeMicroseconds(isOpen ? SERVO_OPEN_US : SERVO_CLOSED_US);
+}
+
+// Without RC data nothing calls updateServo(), so the servo holds its position:
+// a lost link never drops the payload.
+void readPixhawk()
+{
+    mavlink_message_t msg;
+    mavlink_status_t status;
+
+    while (pixhawk.available()) {
+        if (mavlink_parse_char(MAVLINK_COMM_1, (uint8_t)pixhawk.read(), &msg, &status)
+            && msg.msgid == MAVLINK_MSG_ID_RC_CHANNELS
+            && msg.sysid == PIXHAWK_SYS_ID) {
+            updateServo(mavlink_msg_rc_channels_get_chan8_raw(&msg));
+        }
+    }
+}
+
 void setup()
 {
+    // First of all: hold the payload closed.
+    payload.attach(PIN_SERVO, 500, 2500);
+    payload.writeMicroseconds(SERVO_CLOSED_US);
+
     Serial.begin(115200);
     delay(800);
 
@@ -101,6 +211,9 @@ void setup()
                 "BME280 not detected: check I2C wiring"
     );
 
+    // Bigger receive buffer (must be set before begin()).
+    pixhawk.setRxBufferSize(1024);
+
     // Start MAVLink UART to Pixhawk TELEM3.
     pixhawk.begin(
         PIXHAWK_BAUD,
@@ -115,6 +228,10 @@ void setup()
 void loop()
 {
     const uint32_t now = millis();
+
+    readPixhawk();
+    sendHeartbeatIfDue(now);
+    requestRcIfDue(now);
 
     if (now - lastSend < SEND_INTERVAL_MS) {
         delay(2);
